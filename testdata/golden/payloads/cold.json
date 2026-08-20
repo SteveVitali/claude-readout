@@ -1,0 +1,39 @@
+{
+  "context_window": {
+    "context_window_size": 1000000,
+    "total_input_tokens": 0,
+    "used_percentage": null
+  },
+  "cost": {
+    "total_cost_usd": 0,
+    "total_lines_added": 0,
+    "total_lines_removed": 0
+  },
+  "cwd": "/home/user",
+  "effort": {
+    "level": "high"
+  },
+  "fast_mode": false,
+  "model": {
+    "display_name": "Opus",
+    "id": "claude-opus-5[1m]"
+  },
+  "rate_limits": {
+    "five_hour": {
+      "resets_at": 1787208040,
+      "used_percentage": 23.5
+    },
+    "seven_day": {
+      "resets_at": 1787480000,
+      "used_percentage": 41.2
+    }
+  },
+  "session_id": "corpus",
+  "version": "2.1.228",
+  "workspace": {
+    "current_dir": "/home/user",
+    "repo": {
+      "name": "demo-project"
+    }
+  }
+}

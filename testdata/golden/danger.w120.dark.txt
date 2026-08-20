@@ -1,0 +1,14 @@
+# transcribed from reference/corpus/golden.json -- the frozen reference corpus, not from this program
+state: danger
+payload: danger.json
+width: 120
+padding: 0
+appearance: dark
+depth: truecolor
+tier: unicode
+now: 1787200000
+home: /home/user
+git: demo-project
+renewal: 19
+---
+\e[1;38;2;240;136;62m◆ Opus 5 1M\e[0m   \e[38;2;125;133;144m~/\e[0m\e[38;2;121;192;255mdemo-project\e[0m \e[38;2;121;192;255mmain\e[0m  │  \e[38;2;125;133;144mctx \e[0m\e[38;2;248;81;73m████████████\e[0m\e[38;2;130;83;89m▒\e[0m\e[38;2;74;84;96m▒\e[0m \e[38;2;255;123;114m 88%\e[0m   \e[38;2;177;186;196m$1.24\e[0m   \e[38;2;125;133;144m5h \e[0m\e[38;2;248;81;73m███████\e[0m\e[38;2;164;82;84m▒\e[0m\e[38;2;74;84;96m\e[0m \e[38;2;255;123;114m 94%\e[0m \e[38;2;125;133;144m→5m\e[0m   \e[38;2;125;133;144m7d \e[0m\e[38;2;210;153;34m█████\e[0m\e[38;2;112;103;79m▒\e[0m\e[38;2;74;84;96m▒▒\e[0m \e[38;2;227;179;65m 66%\e[0m \e[38;2;125;133;144m→5d\e[0m\n
