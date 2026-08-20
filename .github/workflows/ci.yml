@@ -9,7 +9,57 @@ permissions:
   contents: read
 
 jobs:
+  # SPEC §12.1: three operating systems, because §7.1 promises three. The
+  # Windows runner is the one that earns its keep — the Git Bash path trap, the
+  # per-OS font resolution and the `custom` segment's process group are all
+  # code that only ever runs there.
+  #
+  # It earned its keep immediately: the first Windows run failed in six
+  # packages. Most of it is the test harness rather than the program — the
+  # capability tests simulate a macOS filesystem but join its paths with the
+  # *host* separator, and `internal/setup` asserts a native-separator path
+  # against a command the program deliberately writes with forward slashes
+  # (§7.1). One is real: the cache's atomic rename is denied on Windows when a
+  # reader holds the target open.
+  #
+  # So this job is advisory until that work lands, and advisory *with every
+  # failure still printed* — excluding the six packages instead would make the
+  # matrix look honest while quietly proving less than it did before.
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          check-latest: true
+
+      - name: Vet
+        run: go vet ./...
+
+      # The shipped binary is static and reproducible: no cgo, no local paths.
+      - name: Build
+        env:
+          CGO_ENABLED: '0'
+        run: go build -trimpath ./...
+
+      # Includes the 112-case byte-identity corpus and the width-invariant sweep.
+      - name: Test
+        run: go test -race ./...
+
+      # Invariant 5, gated by name so that removing it is a visible edit.
+      - name: Render budget (p99 < 10 ms)
+        run: go test -run TestRenderP99 -v ./internal/render/
+
+      - name: Benchmark
+        run: go test -run '^$' -bench . -benchtime 200x ./internal/render/
+
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,19 +77,36 @@ jobs:
             exit 1
           fi
 
-      - name: Vet
-        run: go vet ./...
-
-      # The shipped binary is static and reproducible: no cgo, no local paths.
-      - name: Build
+      - name: Cross-compile every release target (SPEC §7.1)
         env:
           CGO_ENABLED: '0'
-        run: go build -trimpath ./...
+        run: |
+          for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
+            echo "==> $target"
+            GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath -o /dev/null ./cmd/claude-readout
+          done
 
-      # Includes the 112-case byte-identity corpus, the width-invariant sweep
-      # and the p99 render budget.
-      - name: Test
-        run: go test -race ./...
+      - name: Shellcheck
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck install.sh scripts/*.sh
 
-      - name: Benchmark
-        run: go test -run '^$' -bench . -benchtime 200x ./internal/render/
+  # Rehearses the whole release on every PR, so the machinery is known-good
+  # before a tag exists rather than after one does. Publishes nothing.
+  release-rehearsal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          check-latest: true
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: '~> v2'
+          install-only: true
+
+      - name: Snapshot build + artefact, formula and installer checks
+        run: scripts/release-check.sh

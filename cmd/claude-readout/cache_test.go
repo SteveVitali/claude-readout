@@ -39,6 +39,9 @@ func newSandbox(t *testing.T) sandbox {
 		}
 	}
 	t.Setenv("HOME", s.home)
+	// os.UserHomeDir reads USERPROFILE on Windows, so pinning HOME alone would
+	// let the CI matrix's Windows job resolve paths in the real home directory.
+	t.Setenv("USERPROFILE", s.home)
 	t.Setenv("XDG_CONFIG_HOME", s.config)
 	t.Setenv("XDG_CACHE_HOME", s.cacheDir)
 	t.Setenv("NO_COLOR", "1")
@@ -204,6 +207,11 @@ cache_ttl_s = 10
 func TestRenderSurvivesAnUnwritableCache(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root can write anywhere")
+	}
+	if runtime.GOOS == "windows" {
+		// Chmod only toggles the read-only bit there, which does not stop a
+		// directory from being written to; there is no unwritable state to set up.
+		t.Skip("directory permissions are not modelled this way on Windows")
 	}
 	s := newSandbox(t)
 	if err := os.Chmod(s.cacheDir, 0o500); err != nil {

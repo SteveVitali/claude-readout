@@ -3,6 +3,7 @@ package cache_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -140,6 +141,11 @@ func TestNilStoreIsUsable(t *testing.T) {
 func TestUnwritableDirDegrades(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root can write anywhere")
+	}
+	if runtime.GOOS == "windows" {
+		// Chmod only toggles the read-only bit there, which does not stop a
+		// directory from being written to; there is no unwritable state to set up.
+		t.Skip("directory permissions are not modelled this way on Windows")
 	}
 	parent := t.TempDir()
 	if err := os.Chmod(parent, 0o500); err != nil {

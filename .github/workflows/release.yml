@@ -1,0 +1,41 @@
+name: release
+
+# Invariant 14: a tag is the only thing that can release. No pull_request, no
+# workflow_dispatch, no schedule — releasing is a deliberate act.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  goreleaser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # GoReleaser needs the full history to build the changelog.
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          check-latest: true
+
+      # The release is only worth making if the thing being released passes.
+      # This is the same gate as ci.yml, re-run against the tagged tree.
+      - name: Test
+        run: go test -race ./...
+
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: '~> v2'
+          args: release --clean
+        env:
+          # Publishes the release to this repository.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Commits Formula/claude-readout.rb to SteveVitali/homebrew-tap.
+          # A PAT with `contents: write` on that repository only — the default
+          # GITHUB_TOKEN cannot write to another repository.
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
