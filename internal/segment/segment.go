@@ -156,7 +156,7 @@ func (st Style) meter(pct float64, width int) string {
 // what keeps the corpus's two NO_COLOR cases byte-identical.
 func (st Style) meterGlyphs() (full, track string) {
 	full, track = st.Meter.glyphs()
-	if st.Painter.Enabled || full != track {
+	if st.Painter.Enabled() || full != track {
 		return full, track
 	}
 	if st.Meter.Style == MeterRule {

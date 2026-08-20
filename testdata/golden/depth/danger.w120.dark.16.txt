@@ -1,0 +1,15 @@
+# derived from reference/corpus/golden.json case danger.w120.dark by requantising its escapes (§6.2);
+# the text, the glyphs and the spacing are the corpus's own bytes.
+state: danger
+payload: danger.json
+width: 120
+padding: 0
+appearance: dark
+depth: 16
+tier: unicode
+now: 1787200000
+home: /home/user
+git: demo-project
+renewal: 19
+---
+\e[1;91m◆ Opus 5 1M\e[0m   \e[90m~/\e[0m\e[94mdemo-project\e[0m \e[94mmain\e[0m  │  \e[90mctx \e[0m\e[91m████████████\e[0m\e[31m▒\e[0m\e[90m▒\e[0m \e[91m 88%\e[0m   \e[37m$1.24\e[0m   \e[90m5h \e[0m\e[91m███████\e[0m\e[31m▒\e[0m\e[90m\e[0m \e[91m 94%\e[0m \e[90m→5m\e[0m   \e[90m7d \e[0m\e[93m█████\e[0m\e[90m▒\e[0m\e[90m▒▒\e[0m \e[93m 66%\e[0m \e[90m→5d\e[0m\n

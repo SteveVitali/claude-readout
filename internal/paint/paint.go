@@ -8,8 +8,7 @@ package paint
 import "strconv"
 
 // RGB is a 24-bit colour. Palettes are authored once in truecolor and
-// quantised down for narrower terminals (§6.2); the quantiser lands with the
-// colour-depth work, so this package emits truecolor SGR only.
+// quantised down for narrower terminals (§6.2, quantise.go).
 type RGB struct{ R, G, B uint8 }
 
 // Reset ends an SGR sequence. It is exported because a truncated line has to
@@ -18,9 +17,15 @@ type RGB struct{ R, G, B uint8 }
 const Reset = "\x1b[0m"
 
 // Painter wraps text in an SGR sequence, or passes it through untouched when
-// colour is disabled. Disabled covers NO_COLOR (§6.2 rung 1, absolute),
-// TERM=dumb, and an explicit --no-color.
-type Painter struct{ Enabled bool }
+// colour is disabled. Disabled (Mode Off) covers NO_COLOR (§6.2 rung 1,
+// absolute), TERM=dumb or unset, and an explicit --no-color.
+type Painter struct{ Mode Mode }
+
+// Enabled reports whether this painter emits any escape sequence at all.
+// Callers use it where the *design* has to change rather than just the colour:
+// a meter whose track and fill differ only by colour has to differ by glyph
+// instead when nothing is painted (§13.2).
+func (p Painter) Enabled() bool { return p.Mode != Off }
 
 // Paint renders text in c.
 func (p Painter) Paint(text string, c RGB) string { return p.sgr(text, c, false) }
@@ -30,7 +35,7 @@ func (p Painter) Paint(text string, c RGB) string { return p.sgr(text, c, false)
 func (p Painter) Bold(text string, c RGB) string { return p.sgr(text, c, true) }
 
 func (p Painter) sgr(text string, c RGB, bold bool) string {
-	if !p.Enabled {
+	if p.Mode == Off {
 		return text
 	}
 	// Built by hand rather than fmt: render is on the hot path of every UI
@@ -40,12 +45,30 @@ func (p Painter) sgr(text string, c RGB, bold bool) string {
 	if bold {
 		b = append(b, "1;"...)
 	}
-	b = append(b, "38;2;"...)
-	b = strconv.AppendUint(b, uint64(c.R), 10)
-	b = append(b, ';')
-	b = strconv.AppendUint(b, uint64(c.G), 10)
-	b = append(b, ';')
-	b = strconv.AppendUint(b, uint64(c.B), 10)
+	switch p.Mode {
+	case Indexed256:
+		b = append(b, "38;5;"...)
+		b = strconv.AppendUint(b, uint64(Quantise(c, Indexed256)), 10)
+	case Indexed16:
+		// The sixteen ANSI colours have their own SGR parameters rather than
+		// an index: 30-37 for the first eight, 90-97 for the bright half.
+		// 38;5;n would also work in most terminals, but not in the ones that
+		// only have sixteen colours, which are the terminals this branch is
+		// for.
+		i := Quantise(c, Indexed16)
+		if i < 8 {
+			b = strconv.AppendUint(b, uint64(30+i), 10)
+		} else {
+			b = strconv.AppendUint(b, uint64(90+i-8), 10)
+		}
+	default:
+		b = append(b, "38;2;"...)
+		b = strconv.AppendUint(b, uint64(c.R), 10)
+		b = append(b, ';')
+		b = strconv.AppendUint(b, uint64(c.G), 10)
+		b = append(b, ';')
+		b = strconv.AppendUint(b, uint64(c.B), 10)
+	}
 	b = append(b, 'm')
 	b = append(b, text...)
 	b = append(b, Reset...)

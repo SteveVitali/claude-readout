@@ -21,22 +21,29 @@ import (
 // the same property over 11 states, two appearances and 211 widths.
 func TestWidthInvariant(t *testing.T) {
 	c := loadCorpus(t)
+	depths := []caps.Depth{caps.TrueColor, caps.Depth256, caps.Depth16, caps.NoColor}
 	for _, state := range statePayloads(t, c) {
-		for _, appearance := range []caps.Appearance{caps.Dark, caps.Light} {
+		for i, appearance := range []caps.Appearance{caps.Dark, caps.Light} {
 			for width := 40; width <= 250; width++ {
 				in := state.input
 				in.Caps.Appearance = appearance
 				in.Caps.Width = width
+				// The depth is rotated through the sweep rather than nested
+				// inside it: colour cannot change the printed width — that is
+				// what TestColourDoesNotChangeWidth proves outright — so
+				// four times the renders here would buy four times the
+				// runtime and no new coverage.
+				in.Caps.Depth = depths[(width+i)%len(depths)]
 				line := render.Line(in)
 
 				if strings.ContainsAny(line, "\n\r") {
-					t.Fatalf("%s w%d %s: output contains a line break: %q",
-						state.name, width, appearance, line)
+					t.Fatalf("%s w%d %s %s: output contains a line break: %q",
+						state.name, width, appearance, in.Caps.Depth, line)
 				}
 				budget := layout.Budget(width, in.Padding)
 				if printed := utf8.RuneCountInString(strip(line)); printed > budget {
-					t.Fatalf("%s w%d %s: printed %d columns, budget %d: %q",
-						state.name, width, appearance, printed, budget, line)
+					t.Fatalf("%s w%d %s %s: printed %d columns, budget %d: %q",
+						state.name, width, appearance, in.Caps.Depth, printed, budget, line)
 				}
 			}
 		}
@@ -44,21 +51,27 @@ func TestWidthInvariant(t *testing.T) {
 }
 
 // Adding a colour can never desync the layout arithmetic (§13.1), so the same
-// render with and without colour must occupy exactly the same columns.
+// render with and without colour must occupy exactly the same columns — at
+// every depth, since quantisation changes the length of the escape sequence
+// (§6.2) and an arithmetic that counted bytes rather than printed runes would
+// come apart exactly here.
 func TestColourDoesNotChangeWidth(t *testing.T) {
 	c := loadCorpus(t)
 	for _, state := range statePayloads(t, c) {
-		for width := 40; width <= 250; width++ {
-			coloured := state.input
-			coloured.Caps.Width = width
-			plain := coloured
-			plain.Caps.Depth = caps.NoColor
+		for _, depth := range []caps.Depth{caps.TrueColor, caps.Depth256, caps.Depth16} {
+			for width := 40; width <= 250; width++ {
+				coloured := state.input
+				coloured.Caps.Width = width
+				coloured.Caps.Depth = depth
+				plain := coloured
+				plain.Caps.Depth = caps.NoColor
 
-			got := utf8.RuneCountInString(strip(render.Line(coloured)))
-			want := utf8.RuneCountInString(render.Line(plain))
-			if got != want {
-				t.Fatalf("%s w%d: coloured render is %d columns, uncoloured is %d",
-					state.name, width, got, want)
+				got := utf8.RuneCountInString(strip(render.Line(coloured)))
+				want := utf8.RuneCountInString(render.Line(plain))
+				if got != want {
+					t.Fatalf("%s w%d %s: coloured render is %d columns, uncoloured is %d",
+						state.name, width, depth, got, want)
+				}
 			}
 		}
 	}

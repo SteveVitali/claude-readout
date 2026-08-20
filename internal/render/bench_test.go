@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/render"
 )
 
@@ -15,8 +16,8 @@ const p99Budget = 10 * time.Millisecond
 // TestRenderP99 gates the budget in the ordinary test run, so a regression
 // fails the build rather than waiting for someone to read a benchmark.
 //
-// It measures the pipeline — decode through paint — which is the part that
-// runs on every render. The external readers (git, the renewal date) are
+// It measures the pipeline — decode through paint — at every colour depth,
+// which is the part that runs on every render. The external readers (git, the renewal date) are
 // deliberately outside it: they are cached, and their caching is a separate
 // concern from this arithmetic.
 func TestRenderP99(t *testing.T) {
@@ -24,9 +25,20 @@ func TestRenderP99(t *testing.T) {
 		t.Skip("timing test")
 	}
 	c := loadCorpus(t)
-	inputs := make([]render.Input, 0, len(c.Cases))
+	inputs := make([]render.Input, 0, len(c.Cases)*4)
 	for _, tc := range c.Cases {
-		inputs = append(inputs, inputFor(t, tc))
+		in := inputFor(t, tc)
+		inputs = append(inputs, in)
+		// Every depth, not just the corpus's truecolor. Quantisation is a
+		// search over 240 candidate colours per painted segment (§6.2), which
+		// is the one part of the paint stage whose cost is not obviously
+		// constant — so it is measured against the budget rather than assumed
+		// to be free.
+		for _, depth := range []caps.Depth{caps.Depth256, caps.Depth16, caps.NoColor} {
+			quantised := in
+			quantised.Caps.Depth = depth
+			inputs = append(inputs, quantised)
+		}
 	}
 
 	const rounds = 20
