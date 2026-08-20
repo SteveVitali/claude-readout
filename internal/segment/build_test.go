@@ -16,7 +16,7 @@ func f(v float64) *float64 { return &v }
 
 // richSources exercises every segment the builder can produce at once.
 func richSources() Sources {
-	renewal := 19
+	renewal := 15
 	var p schema.Payload
 	p.Model.ID = "claude-opus-5[1m]"
 	p.Workspace.CurrentDir = "/home/user/demo-project"

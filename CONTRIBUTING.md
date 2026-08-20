@@ -44,7 +44,7 @@ granted advisory status.
 
 ## Architecture
 
-Read [docs/SPEC.md](docs/SPEC.md) first. It is the authoritative design
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first. It is the authoritative design
 document: the capability ladders, the fitter, the design system, and the
 reasoning behind each. [docs/CAPABILITIES.md](docs/CAPABILITIES.md) is the
 user-facing half of the same material.

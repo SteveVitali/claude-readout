@@ -25,7 +25,7 @@ var docs = []string{
 	"CONTRIBUTING.md",
 	"RELEASING.md",
 	"CHANGELOG.md",
-	"docs/SPEC.md",
+	"docs/ARCHITECTURE.md",
 	"docs/CAPABILITIES.md",
 }
 
@@ -268,7 +268,7 @@ func TestEveryTopLevelCommandIsDocumented(t *testing.T) {
 
 // unshipped are the v0.2 surfaces (SPEC §9, §13.2, §13.3) and the channels
 // that are built but not published. A user-facing document may not mention
-// them at all unless the mention is explicitly marked; docs/SPEC.md may
+// them at all unless the mention is explicitly marked; docs/ARCHITECTURE.md may
 // describe them because it is the design document, but only with the marker.
 var unshipped = []struct {
 	token string
@@ -340,13 +340,13 @@ func TestScoopAndWingetAreNotClaimedAsAvailable(t *testing.T) {
 // documents it and the deviation note must go.
 func TestTheVerboseGlobalIsStillRecordedAsUnimplemented(t *testing.T) {
 	c := buildCLI(t)
-	spec := repoFile(t, "docs/SPEC.md")
+	spec := repoFile(t, "docs/ARCHITECTURE.md")
 	if c.flags["--verbose"] {
-		t.Error("--verbose is implemented now; remove §9's deviation note in docs/SPEC.md")
+		t.Error("--verbose is implemented now; remove §9's deviation note in docs/ARCHITECTURE.md")
 		return
 	}
 	if !strings.Contains(spec, "`--verbose` is implemented by no command") {
-		t.Error("docs/SPEC.md §9 no longer records that --verbose is unimplemented")
+		t.Error("docs/ARCHITECTURE.md §9 no longer records that --verbose is unimplemented")
 	}
 }
 
@@ -410,13 +410,13 @@ func anchorsOf(src string) map[string]bool {
 	return out
 }
 
-// Every file docs/SPEC.md §11 lists must be in the repository. The layout
+// Every file docs/ARCHITECTURE.md §11 lists must be in the repository. The layout
 // section is a promise about the tree, and it is the first thing to go stale.
 func TestTheRepositoryLayoutSectionIsTrue(t *testing.T) {
-	spec := repoFile(t, "docs/SPEC.md")
+	spec := repoFile(t, "docs/ARCHITECTURE.md")
 	start := strings.Index(spec, "## 11. Repository layout")
 	if start < 0 {
-		t.Fatal("docs/SPEC.md has no §11")
+		t.Fatal("docs/ARCHITECTURE.md has no §11")
 	}
 	block := spec[start:]
 	open := strings.Index(block, "```")
@@ -626,7 +626,7 @@ func TestDocumentedEnvironmentVariablesAreReal(t *testing.T) {
 // §8 cited a "§7.5" that never existed, and nothing caught it for the length
 // of the build. Every §-reference must resolve to a heading.
 func TestSpecHasNoDanglingSectionReference(t *testing.T) {
-	spec := repoFile(t, "docs/SPEC.md")
+	spec := repoFile(t, "docs/ARCHITECTURE.md")
 
 	sections := map[string]bool{}
 	for _, m := range heading.FindAllStringSubmatch(spec, -1) {
@@ -649,7 +649,7 @@ func TestSpecHasNoDanglingSectionReference(t *testing.T) {
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		t.Errorf("docs/SPEC.md refers to sections that do not exist: %s",
+		t.Errorf("docs/ARCHITECTURE.md refers to sections that do not exist: %s",
 			strings.Join(dedupe(missing), ", "))
 	}
 }

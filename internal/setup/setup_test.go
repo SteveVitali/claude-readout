@@ -506,3 +506,33 @@ func TestEveryInstallErrorNamesItsFix(t *testing.T) {
 		})
 	}
 }
+
+// The backup is the file the user had, and an uninstall must not replace it
+// with the state this program installed. Install and uninstall share one write
+// path, so an unconditional copy makes the second call clobber the first — and
+// the configuration the user actually started with becomes unrecoverable from
+// disk. Reverting fileedit.Backup to an unconditional write fails this test.
+func TestUninstallDoesNotOverwriteThePreInstallBackup(t *testing.T) {
+	const theirs = `{"model":"opus","statusLine":{"type":"command","command":"~/.claude/statusline.py"}}`
+	m := newMachine(t)
+	m.settings(theirs + "\n")
+
+	// Force, because init declines to replace somebody else's line otherwise.
+	m.run(setup.Options{Force: true})
+	if bak := m.read(m.settingsPath() + ".bak"); !strings.Contains(bak, "statusline.py") {
+		t.Fatalf("install did not keep the original:\n%s", bak)
+	}
+	if now := m.read(m.settingsPath()); !strings.Contains(now, "claude-readout") {
+		t.Fatalf("install did not take effect:\n%s", now)
+	}
+
+	m.run(setup.Options{Uninstall: true})
+
+	bak := m.read(m.settingsPath() + ".bak")
+	if !strings.Contains(bak, "statusline.py") {
+		t.Errorf("uninstall overwrote the pre-install backup; it now holds:\n%s", bak)
+	}
+	if strings.Contains(bak, "claude-readout") {
+		t.Errorf("the backup holds the installed state rather than the original:\n%s", bak)
+	}
+}
