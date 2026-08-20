@@ -68,6 +68,7 @@ The packages, in the order the line flows through them:
 | `internal/caps` | the four capability axes: background, colour depth, font/`cmap`/tier, width |
 | `internal/segment` | segment builders + the `kind` registry; the glyph sets per tier |
 | `internal/layout` | zones, groups, ranks, and the drop/refill fitter |
+| `internal/textwidth` | printed width in terminal columns — one rune is not always one column |
 | `internal/paint` | colour models, quantisation, ANSI emission — the only stage that knows about escapes |
 | `internal/theme` | the palettes |
 | `internal/git`, `internal/claudeconf` | external readers, behind `internal/cache` |

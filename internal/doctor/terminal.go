@@ -186,9 +186,12 @@ func (d Deps) probeNotes(probe probeResult) []string {
 	answered := fmt.Sprintf("The terminal answered #%02X%02X%02X to an OSC 11 query.", c.R, c.G, c.B)
 	switch {
 	case probe.Cached:
-		return []string{answered + fmt.Sprintf(
-			" Cached for %s, which is how `render` — which has no terminal to ask — gets it.",
-			roundAge(caps.BackgroundTTL))}
+		return []string{
+			answered + fmt.Sprintf(
+				" Cached for %s, which is how `render` — which has no terminal to ask — gets it.",
+				roundAge(caps.BackgroundTTL)),
+			cacheNote(caps.BackgroundKey(d.Env), "[theme] appearance"),
+		}
 	case probe.CacheErr != nil:
 		return []string{answered + fmt.Sprintf(
 			" It could not be cached (%v), so `render` will fall back to the rungs below.",

@@ -87,6 +87,9 @@ func object(m map[string]json.RawMessage, key string) map[string]json.RawMessage
 	return out
 }
 
+// text is every string this program takes from the payload, which makes it the
+// boundary where text somebody else wrote becomes text this program prints —
+// so it is where Printable belongs.
 func text(m map[string]json.RawMessage, key string) string {
 	raw, ok := m[key]
 	if !ok {
@@ -96,7 +99,7 @@ func text(m map[string]json.RawMessage, key string) string {
 	if json.Unmarshal(raw, &s) != nil {
 		return ""
 	}
-	return s
+	return Printable(s)
 }
 
 // scalarText accepts a string or a number and returns what was written, so a
@@ -109,7 +112,7 @@ func scalarText(m map[string]json.RawMessage, key string) string {
 	}
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
-		return s
+		return Printable(s)
 	}
 	var n json.Number
 	if json.Unmarshal(raw, &n) == nil {

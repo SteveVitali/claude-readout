@@ -16,6 +16,7 @@ import (
 	"github.com/SteveVitali/claude-readout/internal/layout"
 	"github.com/SteveVitali/claude-readout/internal/render"
 	"github.com/SteveVitali/claude-readout/internal/segment"
+	"github.com/SteveVitali/claude-readout/internal/textwidth"
 )
 
 // §12.1's capability cross-product, along the glyph-tier axis (§6.3).
@@ -119,7 +120,7 @@ func tierDerivable(t *testing.T, tc corpus.Case, tier caps.Tier, recorded, deriv
 	if layout.WidthOf(segs, cfg.LayoutOptions(in.Caps)) > budget {
 		return false // the fitter did something; the derivation cannot know what
 	}
-	return utf8.RuneCountInString(strip(derived)) <= budget
+	return textwidth.Of(strip(derived)) <= budget
 }
 
 // checkDerivation compares one rendered line against the corpus derivation,
@@ -195,7 +196,7 @@ func TestTierStaysInsideItsRepertoire(t *testing.T) {
 							tier, state.name, width, r, line)
 					}
 				}
-				if printed := utf8.RuneCountInString(line); printed > layout.Budget(width, in.Padding) {
+				if printed := textwidth.Of(line); printed > layout.Budget(width, in.Padding) {
 					t.Fatalf("%s %s w%d: printed %d columns, budget %d",
 						tier, state.name, width, printed, layout.Budget(width, in.Padding))
 				}
@@ -262,7 +263,7 @@ func TestTruncationMarkerFollowsTheTier(t *testing.T) {
 		if !strings.HasSuffix(line, marker) {
 			t.Errorf("tier %s: truncated line does not end in %q: %q", tier, marker, line)
 		}
-		if printed := utf8.RuneCountInString(line); printed > layout.Budget(in.Caps.Width, in.Padding) {
+		if printed := textwidth.Of(line); printed > layout.Budget(in.Caps.Width, in.Padding) {
 			t.Errorf("tier %s: truncated to %d columns, budget %d", tier, printed, layout.Budget(in.Caps.Width, in.Padding))
 		}
 	}
