@@ -12,6 +12,7 @@ import (
 	"github.com/SteveVitali/claude-readout/internal/git"
 	"github.com/SteveVitali/claude-readout/internal/layout"
 	"github.com/SteveVitali/claude-readout/internal/render"
+	"github.com/SteveVitali/claude-readout/internal/sample"
 	"github.com/SteveVitali/claude-readout/internal/schema"
 	"github.com/SteveVitali/claude-readout/internal/segment"
 )
@@ -183,14 +184,12 @@ func (d Deps) widest(cfg config.Resolved, detected caps.Detection) Finding {
 
 // buildSample builds the sample session's segments with the real style and the
 // real configuration, so the count reflects the segments this user has enabled.
+//
+// The session is the shared `pressure` fixture, which is also what `preview`
+// draws: one built-in busy session, so the width this section reports is the
+// width that command shows.
 func buildSample(cfg config.Resolved, detected caps.Detection) []segment.Seg {
-	return segment.Build(segment.Sources{
-		Payload: samplePayload(),
-		Git:     sampleGit(),
-		Renewal: sampleRenewal(),
-		Now:     sampleNow,
-		Home:    "/home/sample",
-	}, cfg.Style(detected.Caps), cfg.Segments)
+	return segment.Build(sample.Pressure().Sources(), cfg.Style(detected.Caps), cfg.Segments)
 }
 
 // widthSpelling is how §10 writes the width in use: the pinned number, or

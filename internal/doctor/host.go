@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SteveVitali/claude-readout/internal/claudecode"
 	"github.com/SteveVitali/claude-readout/internal/schema"
 )
 
@@ -15,7 +16,7 @@ const claudeVersionTimeout = 2 * time.Second
 // claudeCode is the first section: what the host is, and what it was told to
 // run. Everything below it describes a terminal; this describes the program
 // that will actually invoke us, which is the part a broken install fails at.
-func (d Deps) claudeCode(set settings, fields *schema.FieldReport) Section {
+func (d Deps) claudeCode(set claudecode.Settings, fields *schema.FieldReport) Section {
 	return Section{Title: "Claude Code", Findings: []Finding{
 		d.claudeVersion(),
 		d.settingsFile(set),
@@ -41,7 +42,7 @@ func (d Deps) claudeVersion() Finding {
 	return f.withValue(strings.Fields(version)[0])
 }
 
-func (d Deps) settingsFile(set settings) Finding {
+func (d Deps) settingsFile(set claudecode.Settings) Finding {
 	f := Finding{ID: "claude-code.settings", Label: "settings.json",
 		Value: tildeIn(set.Path, d.Home), Status: OK}
 	switch {
@@ -61,7 +62,7 @@ func (d Deps) settingsFile(set settings) Finding {
 
 // statusLineCommand is the finding that says whether this program is the
 // status line at all — and the one place §7.1's Git Bash trap is caught.
-func (d Deps) statusLineCommand(set settings) Finding {
+func (d Deps) statusLineCommand(set claudecode.Settings) Finding {
 	f := Finding{ID: "claude-code.status-line", Label: "statusLine.command", Status: OK}
 	command := set.StatusLine.Command
 	self := d.selfPath()
@@ -87,8 +88,8 @@ func (d Deps) statusLineCommand(set settings) Finding {
 	// eats the unquoted backslashes, and the status line then fails with no
 	// message anywhere. Nothing else in this report describes a failure that
 	// is completely silent.
-	if backslashPath(command) {
-		fixed := forwardSlashes(command)
+	if claudecode.BackslashPath(command) {
+		fixed := claudecode.ForwardSlashes(command)
 		return f.fail(&Fix{
 			ID:     "claude-code.status-line.backslashes",
 			Target: set.Path,
@@ -101,7 +102,7 @@ func (d Deps) statusLineCommand(set settings) Finding {
 		})
 	}
 
-	if !namesThisProgram(command) {
+	if !claudecode.NamesThisProgram(command) {
 		// Somebody else's status line, working or not. Saying so is the whole
 		// diagnosis; replacing it is emphatically not this command's business.
 		return f.fail(manualFix("claude-code.status-line.other",
@@ -121,7 +122,7 @@ func (d Deps) statusLineCommand(set settings) Finding {
 			`statusLine.type is %q, so Claude Code will not execute this command. `+
 				`Set "type": "command" in %s.`, t, tildeIn(set.Path, d.Home)))
 	}
-	if path := commandPath(command); path != "" && !d.exists(path) {
+	if path := claudecode.CommandPath(command); path != "" && !d.exists(path) {
 		return f.fail(manualFix("claude-code.status-line.missing-binary",
 			"%s does not exist, so Claude Code has nothing to run. Point statusLine.command "+
 				"at %q.", tildeIn(path, d.Home), self+" render"))
@@ -131,7 +132,7 @@ func (d Deps) statusLineCommand(set settings) Finding {
 
 // paddingAndRefresh reports the two numbers Claude Code applies around the
 // line, because both change what "fits" means.
-func (d Deps) paddingAndRefresh(set settings) Finding {
+func (d Deps) paddingAndRefresh(set claudecode.Settings) Finding {
 	f := Finding{ID: "claude-code.padding", Label: "padding / refresh", Status: OK}
 	if !set.StatusLine.Present {
 		return f.withValue("(not configured)")
@@ -202,17 +203,6 @@ func (d Deps) selfPath() string {
 		return "claude-readout"
 	}
 	return tildeIn(exe, d.Home)
-}
-
-// commandPath is the program a status line command runs, when it is written as
-// a path rather than as a bare name found on PATH.
-func commandPath(command string) string {
-	first, _, _ := strings.Cut(strings.TrimSpace(command), " ")
-	first = strings.Trim(first, `"'`)
-	if strings.ContainsAny(first, `/\`) {
-		return first
-	}
-	return ""
 }
 
 func (d Deps) exists(path string) bool {

@@ -1,0 +1,7 @@
+Install
+  statusLine.command   /opt/bin/claude-readout render             ok
+    via                would be added to ~/.claude/settings.json
+  config               /home/me/.config/claude-readout/config.toml ok
+    via                would be created
+
+0 notes, 0 warnings, 0 errors.
