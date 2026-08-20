@@ -3,15 +3,7 @@ package segment
 import (
 	"strings"
 	"testing"
-
-	"github.com/SteveVitali/claude-readout/internal/caps"
-	"github.com/SteveVitali/claude-readout/internal/paint"
-	"github.com/SteveVitali/claude-readout/internal/theme"
 )
-
-func plainStyle() Style {
-	return Style{Caps: caps.Default(), Palette: theme.Dark, Painter: paint.Painter{}}
-}
 
 // One glyph per meter: consumed and unconsumed cells are the same character in
 // different colours, so a bar can never be drawn from two fonts (§13 rule 2).

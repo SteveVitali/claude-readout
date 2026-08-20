@@ -9,7 +9,8 @@ import (
 
 // globals are the flags every command shares (§9).
 type globals struct {
-	noColor bool
+	noColor    bool
+	configPath string
 }
 
 func newRootCmd(g *globals) *cobra.Command {
@@ -24,7 +25,9 @@ func newRootCmd(g *globals) *cobra.Command {
 	}
 	root.PersistentFlags().BoolVar(&g.noColor, "no-color", false,
 		"render without colour (NO_COLOR in the environment does the same)")
-	root.AddCommand(newRenderCmd(g), newVersionCmd())
+	root.PersistentFlags().StringVar(&g.configPath, "config", "",
+		"read this config file instead of the one in the config directory")
+	root.AddCommand(newRenderCmd(g), newConfigCmd(g), newVersionCmd())
 	return root
 }
 

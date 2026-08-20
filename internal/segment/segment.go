@@ -78,6 +78,16 @@ type Style struct {
 	Caps    caps.Caps
 	Palette theme.Palette
 	Painter paint.Painter
+	Meter   Meter
+	// JitterGuard pads numeric fields to their maximum width, so the line
+	// never twitches sideways as a value crosses 10% (§13 rule 5).
+	JitterGuard bool
+}
+
+// DefaultStyle is the painting half of the reference implementation's
+// behaviour: the [meter] defaults and the jitter guard on.
+func DefaultStyle(c caps.Caps, p theme.Palette, painter paint.Painter) Style {
+	return Style{Caps: c, Palette: p, Painter: painter, Meter: DefaultMeter(), JitterGuard: true}
 }
 
 func (st Style) muted(t string) string     { return st.Painter.Paint(t, st.Palette.Muted) }
@@ -94,9 +104,13 @@ func (st Style) accent(t string) string    { return st.Painter.Bold(t, st.Palett
 // resolution — 3% of a 1M window still moves something — without the
 // eighth-block glyphs the font may not have.
 func (st Style) meter(pct float64, width int) string {
+	if width <= 0 || st.Meter.Style == MeterNone {
+		return ""
+	}
 	pct = clamp(pct, 0, 100)
-	heat := st.Palette.HeatFor(pct)
+	heat := st.heat(pct)
 	fill, track := heat.Fill, st.Palette.Track
+	full, part := st.meterGlyphs()
 
 	// The float64 conversion is load-bearing. Go permits an implementation to
 	// fuse a multiply and a following add or subtract into one instruction
@@ -106,26 +120,71 @@ func (st Style) meter(pct float64, width int) string {
 	// discarded, and the boundary cell comes out one shade off. An explicit
 	// conversion forbids the fusion (Go spec, "Floating point operators").
 	cells := float64(pct / 100.0 * float64(width))
-	full := int(cells)
-	frac := cells - float64(full)
+	consumed := int(cells)
+	frac := cells - float64(consumed)
 
 	var out string
-	if full > 0 {
-		out = st.Painter.Paint(repeat(Block, full), fill)
+	if consumed > 0 {
+		out = st.Painter.Paint(repeat(full, consumed), fill)
 	}
-	if full < width {
+	if consumed < width {
 		if frac > 0.04 {
-			out += st.Painter.Paint(Shade, paint.Blend(track, fill, frac))
-			full++
+			out += st.Painter.Paint(part, paint.Blend(track, fill, frac))
+			consumed++
 		}
-		out += st.Painter.Paint(repeat(Shade, width-full), track)
+		out += st.Painter.Paint(repeat(part, width-consumed), track)
 	}
 	return out
 }
 
+// meterGlyphs picks the pair a bar is drawn from.
+//
+// In the `solid` and `rule` styles, colour is the *only* thing separating the
+// consumed run from the track — so with colour off the bar reads as full at
+// every value, and the reading is gone. NO_COLOR is meant to be fully honoured
+// rather than merely tolerated, and the layout is meant to read without colour
+// because bar length already encodes the value redundantly (§13.2). So when
+// the painter is disabled, a style whose two glyphs are identical takes a
+// distinguishable track instead.
+//
+// `shade` already encodes the reading in its glyphs and is untouched, which is
+// what keeps the corpus's two NO_COLOR cases byte-identical.
+func (st Style) meterGlyphs() (full, track string) {
+	full, track = st.Meter.glyphs()
+	if st.Painter.Enabled || full != track {
+		return full, track
+	}
+	if st.Meter.Style == MeterRule {
+		// A rule has no dithered form, so its empty half is empty.
+		return full, " "
+	}
+	return full, Shade
+}
+
+// heat is the colour level for a reading, at the configured thresholds.
+func (st Style) heat(pct float64) theme.Heat {
+	return st.Palette.HeatFor(pct, theme.Thresholds{Warn: st.Meter.WarnAt, Danger: st.Meter.DangerAt})
+}
+
+// meterField renders a labelled meter and the uncoloured text that prices it.
+// Both come from one function because the plain text must account for the bar
+// exactly — the bar costs its cell count and nothing more, and measuring the
+// painted text would count escape sequences as columns (§13.1).
+func (st Style) meterField(label string, pct float64, cells int) (text, plain string) {
+	if st.Meter.Style == MeterNone {
+		cells = 0
+	}
+	text, plain = st.muted(label+" "), label+" "
+	if cells > 0 {
+		text += st.meter(pct, cells) + " "
+		plain += repeat(" ", cells) + " "
+	}
+	return text + st.pctText(pct), plain + st.pctDigits(pct)
+}
+
 // pctText is the meter's reading in its darker tone (§13 rule 4).
 func (st Style) pctText(pct float64) string {
-	return st.Painter.Paint(pctDigits(pct), st.Palette.HeatFor(pct).Text)
+	return st.Painter.Paint(st.pctDigits(pct), st.heat(pct).Text)
 }
 
 func clamp(v, lo, hi float64) float64 {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/claudeconf"
+	"github.com/SteveVitali/claude-readout/internal/config"
 	"github.com/SteveVitali/claude-readout/internal/git"
 	"github.com/SteveVitali/claude-readout/internal/render"
 	"github.com/SteveVitali/claude-readout/internal/schema"
@@ -19,25 +20,27 @@ import (
 // that the command can be driven end to end in a test without a clock, a
 // repository or a home directory.
 type deps struct {
-	env     caps.Env
-	home    string
-	now     time.Time
-	getwd   func() (string, error)
-	readGit func(cwd, repoHint string) git.State
-	renewal func(home string, now time.Time) *int
-	noColor bool
+	env        caps.Env
+	home       string
+	now        time.Time
+	getwd      func() (string, error)
+	readGit    func(cwd, repoHint string) git.State
+	renewal    func(home string, now time.Time) *int
+	noColor    bool
+	configPath string
 }
 
-func osDeps(noColor bool) deps {
+func osDeps(g *globals) deps {
 	home, _ := os.UserHomeDir()
 	return deps{
-		env:     caps.OSEnv,
-		home:    home,
-		now:     time.Now(),
-		getwd:   os.Getwd,
-		readGit: git.Read,
-		renewal: claudeconf.RenewalDays,
-		noColor: noColor,
+		env:        caps.OSEnv,
+		home:       home,
+		now:        time.Now(),
+		getwd:      os.Getwd,
+		readGit:    git.Read,
+		renewal:    claudeconf.RenewalDays,
+		noColor:    g.noColor,
+		configPath: g.configPath,
 	}
 }
 
@@ -51,7 +54,7 @@ func newRenderCmd(g *globals) *cobra.Command {
 			"line at all, and the exit status is always zero.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if line := renderLine(cmd.InOrStdin(), osDeps(g.noColor)); line != "" {
+			if line := renderLine(cmd.InOrStdin(), osDeps(g)); line != "" {
 				fmt.Fprintln(cmd.OutOrStdout(), line)
 			}
 			return nil
@@ -79,11 +82,6 @@ func renderLine(stdin io.Reader, d deps) (line string) {
 		return ""
 	}
 
-	detected := caps.Detect(d.env)
-	if d.noColor {
-		detected.Depth = caps.NoColor
-	}
-
 	// The git reader falls back to the process's own directory when the
 	// payload names none; the path segment deliberately does not. A directory
 	// we were not told about is worth asking git about, but it is not worth
@@ -95,6 +93,20 @@ func renderLine(stdin io.Reader, d deps) (line string) {
 	if cwd == "" && d.getwd != nil {
 		cwd, _ = d.getwd()
 	}
+
+	// The project config is looked for from the directory being rendered, so a
+	// repository can carry its own status line. Problems are deliberately
+	// discarded here: render has nowhere to show them and a config it cannot
+	// honour degrades to the defaults for those keys. `config validate` is
+	// where they are meant to be read.
+	cfg, _ := config.Load(config.Options{
+		Env:        d.env,
+		Home:       d.home,
+		Path:       d.configPath,
+		ProjectDir: cwd,
+		NoColor:    d.noColor,
+	})
+	detected := caps.Detect(d.env).Apply(cfg.Override())
 
 	// The readers are guarded rather than assumed: a missing one costs a
 	// segment, where a nil call would cost the whole line.
@@ -115,5 +127,6 @@ func renderLine(stdin io.Reader, d deps) (line string) {
 		Now:     float64(d.now.UnixNano()) / 1e9,
 		Home:    d.home,
 		Caps:    detected.Caps,
+		Config:  cfg,
 	})
 }

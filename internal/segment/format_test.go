@@ -51,7 +51,7 @@ func TestShortPath(t *testing.T) {
 		// returning nothing, and so does this.
 		{"", "/"},
 	} {
-		if got := shortPath(tc.cwd, home); got != tc.want {
+		if got := shortPath(tc.cwd, home, PathBudget); got != tc.want {
 			t.Errorf("shortPath(%q) = %q, want %q", tc.cwd, got, tc.want)
 		}
 	}
@@ -59,7 +59,7 @@ func TestShortPath(t *testing.T) {
 
 // An empty home must not turn every path into a home-relative one.
 func TestShortPathWithoutHome(t *testing.T) {
-	if got, want := shortPath("/opt/thing", ""), "/opt/thing"; got != want {
+	if got, want := shortPath("/opt/thing", "", PathBudget), "/opt/thing"; got != want {
 		t.Errorf("shortPath = %q, want %q", got, want)
 	}
 }
@@ -106,7 +106,7 @@ func TestPctDigitsIsFixedWidth(t *testing.T) {
 		{0, "  0%"}, {5, "  5%"}, {9.6, " 10%"}, {34.1, " 34%"},
 		{23.5, " 24%"}, {24.5, " 24%"}, {100, "100%"},
 	} {
-		got := pctDigits(tc.in)
+		got := plainStyle().pctDigits(tc.in)
 		if got != tc.want {
 			t.Errorf("pctDigits(%v) = %q, want %q", tc.in, got, tc.want)
 		}

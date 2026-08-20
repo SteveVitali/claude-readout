@@ -12,6 +12,11 @@ import "strconv"
 // colour-depth work, so this package emits truecolor SGR only.
 type RGB struct{ R, G, B uint8 }
 
+// Reset ends an SGR sequence. It is exported because a truncated line has to
+// be able to close a colour it did not open, and a colour left open leaks into
+// everything the terminal prints afterwards.
+const Reset = "\x1b[0m"
+
 // Painter wraps text in an SGR sequence, or passes it through untouched when
 // colour is disabled. Disabled covers NO_COLOR (§6.2 rung 1, absolute),
 // TERM=dumb, and an explicit --no-color.
@@ -43,7 +48,7 @@ func (p Painter) sgr(text string, c RGB, bold bool) string {
 	b = strconv.AppendUint(b, uint64(c.B), 10)
 	b = append(b, 'm')
 	b = append(b, text...)
-	b = append(b, "\x1b[0m"...)
+	b = append(b, Reset...)
 	return string(b)
 }
 
