@@ -52,6 +52,6 @@ func Line(in Input) string {
 		Home:     in.Home,
 		Commands: in.Commands,
 	}, cfg.Style(in.Caps), cfg.Segments)
-	opts := cfg.LayoutOptions()
+	opts := cfg.LayoutOptions(in.Caps)
 	return layout.Join(layout.Fit(segs, layout.Budget(in.Caps.Width, in.Padding), opts), opts)
 }

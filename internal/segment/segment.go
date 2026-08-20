@@ -100,14 +100,33 @@ func (st Style) location(t string) string  { return st.Painter.Paint(t, st.Palet
 func (st Style) secondary(t string) string { return st.Painter.Paint(t, st.Palette.Secondary) }
 func (st Style) accent(t string) string    { return st.Painter.Bold(t, st.Palette.Accent) }
 
+// glyphs is the character set the measured font is known to draw (§6.3, D6).
+// It is derived from the tier rather than stored beside it, so a Style can
+// never carry a glyph set that disagrees with its own capabilities.
+func (st Style) glyphs() Glyphs { return GlyphsFor(st.Caps.Tier) }
+
 // meter draws a bar: three states, two glyphs, one font.
 //
-// Consumed cells are solid U+2588. Everything else is U+2592 — a 50% dither
-// that lets the terminal background through, so the untouched part reads as a
-// translucent groove rather than a painted slab (§13 rule 3). The boundary
-// cell is a shade glyph tinted between track and fill, which keeps sub-cell
-// resolution — 3% of a 1M window still moves something — without the
-// eighth-block glyphs the font may not have.
+// At the `unicode` tier, consumed cells are solid U+2588 and everything else
+// is U+2592 — a 50% dither that lets the terminal background through, so the
+// untouched part reads as a translucent groove rather than a painted slab
+// (§13 rule 3). The boundary cell is a shade glyph tinted between track and
+// fill, which keeps sub-cell resolution — 3% of a 1M window still moves
+// something — without the eighth-block glyphs the font may not have.
+//
+// A tier whose font *was* measured to have the eighth-blocks draws that
+// boundary cell at eighth-cell resolution instead (§6.3's `extended` row). The
+// two are the same design at two resolutions, which is the point of measuring:
+// the finer one is used exactly when the font can draw it, and never guessed.
+//
+// That is also how §13 rule 2 and §6.3's table are reconciled. Rule 2 says a
+// meter is one glyph, because two glyphs can come from two fonts and F2 is
+// what that looks like. §6.3's `extended` row prescribes three. They agree
+// once you read rule 2 as the law for a font nobody has measured: at
+// `unicode` — the default, and the tier an unresolved font gets — the bar is
+// one character and colour carries everything, exactly as rule 2 demands. A
+// tier above it is reached only by *reading the font's cmap and finding the
+// glyphs there*, so the substitution rule 2 exists to prevent cannot happen.
 func (st Style) meter(pct float64, width int) string {
 	if width <= 0 || st.Meter.Style == MeterNone {
 		return ""
@@ -115,6 +134,7 @@ func (st Style) meter(pct float64, width int) string {
 	pct = clamp(pct, 0, 100)
 	heat := st.heat(pct)
 	fill, track := heat.Fill, st.Palette.Track
+	g := st.glyphs()
 	full, part := st.meterGlyphs()
 
 	// The float64 conversion is load-bearing. Go permits an implementation to
@@ -133,13 +153,50 @@ func (st Style) meter(pct float64, width int) string {
 		out = st.Painter.Paint(repeat(full, consumed), fill)
 	}
 	if consumed < width {
-		if frac > 0.04 {
-			out += st.Painter.Paint(part, paint.Blend(track, fill, frac))
+		if boundary, colour, ok := st.boundaryCell(g, part, frac, fill, track); ok {
+			out += st.Painter.Paint(boundary, colour)
 			consumed++
 		}
 		out += st.Painter.Paint(repeat(part, width-consumed), track)
 	}
 	return out
+}
+
+// boundaryCell is the partly-consumed cell: which character draws it, and in
+// which colour.
+//
+// Without a ramp there is one character for it, so the fraction is carried by
+// tinting that character between track and fill. With a ramp the character
+// itself carries the fraction and is painted at full strength, which is both
+// finer and legible with colour off — the reason §13.2 can call the reading
+// redundant rather than decorative.
+//
+// The 0.04 floor is the same in both: a bar that shows nothing until it is an
+// eighth full would lose the first 3% of a 1M context window, and 3% of a 1M
+// window is the reading this design exists to make visible.
+func (st Style) boundaryCell(g Glyphs, part string, frac float64, fill, track paint.RGB) (string, paint.RGB, bool) {
+	if frac <= 0.04 {
+		return "", paint.RGB{}, false
+	}
+	// `solid` and `rule` draw every cell of the bar with one character on
+	// purpose; a ramp there would be a different meter style, not a finer one.
+	if st.Meter.Style != MeterShade {
+		return part, paint.Blend(track, fill, frac), true
+	}
+	if len(g.Ramp) == 0 {
+		return g.Boundary, paint.Blend(track, fill, frac), true
+	}
+	// The ramp runs one eighth to seven; a full cell is Full and is not in it.
+	// So the index is "how many eighths, less one", and a fraction below an
+	// eighth still shows the narrowest bar rather than nothing.
+	i := int(frac*float64(len(g.Ramp)+1)) - 1
+	if i < 0 {
+		i = 0
+	}
+	if i > len(g.Ramp)-1 {
+		i = len(g.Ramp) - 1
+	}
+	return g.Ramp[i], fill, true
 }
 
 // meterGlyphs picks the pair a bar is drawn from.
@@ -155,7 +212,8 @@ func (st Style) meter(pct float64, width int) string {
 // `shade` already encodes the reading in its glyphs and is untouched, which is
 // what keeps the corpus's two NO_COLOR cases byte-identical.
 func (st Style) meterGlyphs() (full, track string) {
-	full, track = st.Meter.glyphs()
+	g := st.glyphs()
+	full, track = st.Meter.glyphs(g)
 	if st.Painter.Enabled() || full != track {
 		return full, track
 	}
@@ -163,7 +221,7 @@ func (st Style) meterGlyphs() (full, track string) {
 		// A rule has no dithered form, so its empty half is empty.
 		return full, " "
 	}
-	return full, Shade
+	return full, g.Track
 }
 
 // heat is the colour level for a reading, at the configured thresholds.

@@ -139,7 +139,7 @@ func TestExactlyOneZoneDivider(t *testing.T) {
 			in.Caps.Width = width
 			in.Caps.Depth = caps.NoColor
 			line := render.Line(in)
-			if n := strings.Count(line, layout.Zone); n > 1 {
+			if n := strings.Count(line, layout.Zone(layout.Options{Tier: in.Caps.Tier})); n > 1 {
 				t.Fatalf("%s w%d: %d zone dividers on one line: %q", state.name, width, n, line)
 			}
 		}

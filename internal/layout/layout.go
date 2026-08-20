@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/paint"
 	"github.com/SteveVitali/claude-readout/internal/segment"
 )
@@ -25,20 +26,27 @@ const (
 	MinBudget = 40
 )
 
-// Zone is the one divider on the line, between identity/place and the numbers.
-const Zone = "  " + segment.Pipe + "  "
-
-// Options are the [layout] knobs (§8). The zero value is not meaningful — use
-// Defaults(); the config layer always supplies a fully-resolved value.
+// Options are the [layout] knobs (§8) plus the glyph tier, which the fitter
+// needs for the two characters it draws itself. The zero value is not
+// meaningful for the knobs — use Defaults(); the config layer always supplies a
+// fully-resolved value — but the zero Tier is, and is `unicode`.
 type Options struct {
 	// ZoneDivider draws "  │  " between the identity zone and the numbers. With
 	// it off the zones are still separated, by the same gap that separates two
 	// groups: the boundary is a real one whether or not it is decorated.
 	ZoneDivider bool
+	// Tier selects the characters the divider and the truncation marker are
+	// drawn from (§6.3, D6). The fitter is the one stage outside internal/
+	// segment that prints a glyph of its own, so it needs the same measured
+	// answer the segments get.
+	Tier caps.Tier
 }
 
 // Defaults are §8's [layout] defaults, which are the reference behaviour.
 func Defaults() Options { return Options{ZoneDivider: true} }
+
+// Zone is the one divider on the line, between identity/place and the numbers.
+func Zone(o Options) string { return "  " + segment.GlyphsFor(o.Tier).Divider + "  " }
 
 // Budget is the printed width one line may occupy: the terminal width, less
 // the host's padding, less a safety margin — and never below a floor, because
@@ -139,7 +147,7 @@ func clampToBudget(kept []segment.Seg, budget int, o Options) []segment.Seg {
 		kept = prune(kept[:len(kept)-1])
 	}
 	if len(kept) == 1 && kept[0].Cost() > budget {
-		kept[0] = truncate(kept[0], budget)
+		kept[0] = truncate(kept[0], budget, segment.GlyphsFor(o.Tier).Ellipsis)
 	}
 	return kept
 }
@@ -150,14 +158,20 @@ func clampToBudget(kept []segment.Seg, budget int, o Options) []segment.Seg {
 // than through them, and it always ends in a reset — a truncation that cut a
 // colour sequence in half would leak that colour into everything the terminal
 // printed afterwards.
-func truncate(s segment.Seg, budget int) segment.Seg {
+func truncate(s segment.Seg, budget int, ellipsis string) segment.Seg {
 	if budget <= 0 {
 		s.Text, s.Plain = "", ""
 		return s
 	}
 
-	// One column is spent on the ellipsis that says the line was cut.
-	keep := budget - 1
+	// The columns the ellipsis occupies are spent saying the line was cut. It
+	// is one column at every tier but `ascii`, where "..." is three — and a
+	// budget too small to hold even the marker leaves no room for anything
+	// else, so the marker alone is the whole line.
+	keep := budget - utf8.RuneCountInString(ellipsis)
+	if keep < 0 {
+		keep = 0
+	}
 	var b strings.Builder
 	printed, sawEscape := 0, false
 
@@ -190,12 +204,12 @@ func truncate(s segment.Seg, budget int) segment.Seg {
 		i += size
 	}
 
-	b.WriteString(segment.Ellipsis)
+	b.WriteString(ellipsis)
 	if sawEscape {
 		b.WriteString(paint.Reset)
 	}
 	s.Text = b.String()
-	s.Plain = string([]rune(s.Plain)[:min(keep, len([]rune(s.Plain)))]) + segment.Ellipsis
+	s.Plain = string([]rune(s.Plain)[:min(keep, len([]rune(s.Plain)))]) + ellipsis
 	return s
 }
 
@@ -244,7 +258,7 @@ func separator(prev, next segment.Seg, o Options) string {
 		if !o.ZoneDivider {
 			return strings.Repeat(" ", Gap)
 		}
-		return Zone
+		return Zone(o)
 	case next.Group != prev.Group:
 		return strings.Repeat(" ", Gap)
 	}

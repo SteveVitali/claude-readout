@@ -1,0 +1,16 @@
+# nominal.w160.dark at the nerdfont glyph tier (§6.3).
+# rendered; this tier adds icons rather than swapping glyphs, so the corpus cannot.
+# Every tier is held to the repertoire property in TestTierStaysInsideItsRepertoire
+state: nominal
+payload: nominal.json
+width: 160
+padding: 0
+appearance: dark
+depth: truecolor
+tier: nerdfont
+now: 1787200000
+home: /home/user
+git: demo-project
+renewal: 19
+---
+\e[1;38;2;240;136;62m Opus 5 1M\e[0m \e[38;2;125;133;144mhigh\e[0m   \e[38;2;125;133;144m~/\e[0m\e[38;2;121;192;255mdemo-project\e[0m \e[38;2;121;192;255m main\e[0m    \e[38;2;125;133;144mctx \e[0m\e[38;2;63;185;80m████\e[0m\e[38;2;63;185;80m▊\e[0m\e[38;2;74;84;96m░░░░░░░░░\e[0m \e[38;2;86;211;100m 34%\e[0m   \e[38;2;125;133;144m341k\e[0m   \e[38;2;177;186;196m$1.24\e[0m \e[38;2;86;211;100m+156\e[0m \e[38;2;255;123;114m−23\e[0m   \e[38;2;125;133;144m5h \e[0m\e[38;2;63;185;80m█\e[0m\e[38;2;63;185;80m▉\e[0m\e[38;2;74;84;96m░░░░░░\e[0m \e[38;2;86;211;100m 24%\e[0m \e[38;2;125;133;144m→2h\e[0m   \e[38;2;125;133;144m7d \e[0m\e[38;2;63;185;80m███\e[0m\e[38;2;63;185;80m▎\e[0m\e[38;2;74;84;96m░░░░\e[0m \e[38;2;86;211;100m 41%\e[0m \e[38;2;125;133;144m→3d\e[0m   \e[38;2;125;133;144mrenew 15d\e[0m\n

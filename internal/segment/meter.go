@@ -53,13 +53,13 @@ func DefaultMeter() Meter {
 // glyphs returns the character used for a fully consumed cell and the one used
 // for the track and the boundary. MeterShade is the only style that differs
 // between the two, and that difference is the translucency §13 rule 3 asks for.
-func (m Meter) glyphs() (full, track string) {
+func (m Meter) glyphs(g Glyphs) (full, track string) {
 	switch m.Style {
 	case MeterSolid:
-		return Block, Block
+		return g.Full, g.Full
 	case MeterRule:
-		return Rule, Rule
+		return g.Rule, g.Rule
 	default:
-		return Block, Shade
+		return g.Full, g.Track
 	}
 }

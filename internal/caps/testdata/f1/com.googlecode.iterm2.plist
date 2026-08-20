@@ -9,6 +9,11 @@
   "light" for a terminal that was black, and that is the failure §6.1's ladder
   exists to prevent.
 
+  The same file is also F2's fixture. "Normal Font" is what this profile is
+  actually set to — Monaco — and Monaco's cmap has U+2588 and U+2592 and no
+  eighth-blocks at all, which is the second founding bug. One profile, two
+  failures, one transcription.
+
   Only the keys the detector reads are kept; the real file has several hundred
   more.
 -->
@@ -23,6 +28,8 @@
 			<string>0C998BDB-BC48-4F59-AC8F-A110C238E988</string>
 			<key>Name</key>
 			<string>Default</string>
+			<key>Normal Font</key>
+			<string>Monaco 12</string>
 			<key>Use Separate Colors for Light and Dark Mode</key>
 			<true/>
 			<key>Background Color</key>
@@ -70,6 +77,8 @@
 			<string>9F1B4E22-0000-4000-8000-000000000002</string>
 			<key>Name</key>
 			<string>Solarized Light</string>
+			<key>Normal Font</key>
+			<string>Menlo 13</string>
 			<key>Background Color</key>
 			<dict>
 				<key>Alpha Component</key>

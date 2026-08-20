@@ -2,8 +2,10 @@ package caps
 
 import (
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SteveVitali/claude-readout/internal/paint"
 )
@@ -32,6 +34,10 @@ type Env func(key string) (string, bool)
 // OSEnv reads the real process environment.
 func OSEnv(key string) (string, bool) { return os.LookupEnv(key) }
 
+// runtimeGOOS is the platform this binary was built for, and the default for
+// Options.GOOS.
+const runtimeGOOS = runtime.GOOS
+
 // WidthSource names the rung of §6.4's ladder that answered. doctor reports
 // it, because a wrong width is the difference between an elegant line and a
 // wrapped one.
@@ -56,10 +62,22 @@ type Options struct {
 	// Cache stores the probed background colour (§6.1 rung 2). nil is a cache
 	// that always misses.
 	Cache Store
-	// ReadFile reads a terminal's configuration file. Injected so the whole of
-	// §6.1 rung 4 — including F1 — is testable on any OS without touching the
-	// developer's own preferences.
+	// ReadFile reads a terminal's configuration file, and a font file. Injected
+	// so the whole of §6.1 rung 4 — including F1 — and the whole of §6.3's font
+	// resolution are testable on any OS without touching the developer's own
+	// preferences or their installed fonts.
 	ReadFile func(string) ([]byte, error)
+	// ReadDir lists a font directory (§6.3). nil means the real filesystem.
+	ReadDir func(string) ([]DirEntry, error)
+	// GOOS is the platform whose ladders to walk. Empty means the one this
+	// binary was built for. It is a field rather than a build tag because font
+	// resolution differs per OS in ways worth testing from any OS (see
+	// font.go).
+	GOOS string
+	// Run executes a helper — fc-match, and nothing else (§6.3, Linux). nil
+	// means the real one (OSRun). It is only ever reached from MeasureTier,
+	// which is not on render's path, so no render forks anything.
+	Run func(timeout time.Duration, name string, args ...string) (string, error)
 }
 
 func (o Options) readFile(path string) ([]byte, error) {
@@ -75,6 +93,7 @@ type Detection struct {
 	WidthSource      WidthSource
 	AppearanceSource AppearanceSource
 	DepthSource      DepthSource
+	TierSource       TierSource
 	// Background is the terminal's measured background colour, when a rung
 	// produced one. nil when the appearance was inferred from something
 	// coarser than a colour, or defaulted.
@@ -110,6 +129,7 @@ func Detect(o Options) Detection {
 	}
 
 	d.Appearance, d.AppearanceSource, d.Background = o.detectAppearance()
+	d.Tier, d.TierSource = o.detectTier()
 
 	// The environment rung of each axis sits directly below a config pin and
 	// above every probe, so it is applied last.
@@ -125,7 +145,7 @@ func Detect(o Options) Detection {
 	}
 	if v, ok := o.Env(EnvGlyphs); ok {
 		if t, ok := ParseTier(v); ok {
-			d.Tier = t
+			d.Tier, d.TierSource = t, TierFromEnv
 		}
 	}
 
@@ -203,7 +223,7 @@ func (d Detection) Apply(o Override) Detection {
 		d.Depth, d.DepthSource = dep, DepthFromConfig
 	}
 	if t, ok := ParseTier(o.Tier); ok {
-		d.Tier = t
+		d.Tier, d.TierSource = t, TierFromConfig
 	}
 	if o.Width > 0 {
 		d.Width, d.WidthSource = o.Width, WidthFromConfig

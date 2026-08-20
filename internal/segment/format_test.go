@@ -51,7 +51,7 @@ func TestShortPath(t *testing.T) {
 		// returning nothing, and so does this.
 		{"", "/"},
 	} {
-		if got := shortPath(tc.cwd, home, PathBudget); got != tc.want {
+		if got := shortPath(tc.cwd, home, PathBudget, Ellipsis); got != tc.want {
 			t.Errorf("shortPath(%q) = %q, want %q", tc.cwd, got, tc.want)
 		}
 	}
@@ -59,7 +59,7 @@ func TestShortPath(t *testing.T) {
 
 // An empty home must not turn every path into a home-relative one.
 func TestShortPathWithoutHome(t *testing.T) {
-	if got, want := shortPath("/opt/thing", "", PathBudget), "/opt/thing"; got != want {
+	if got, want := shortPath("/opt/thing", "", PathBudget, Ellipsis), "/opt/thing"; got != want {
 		t.Errorf("shortPath = %q, want %q", got, want)
 	}
 }

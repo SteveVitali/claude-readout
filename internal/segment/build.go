@@ -117,7 +117,7 @@ func buildModel(s Sources, st Style, spec Spec) []Seg {
 			name += " 1M"
 		}
 	}
-	model := Diamond + " " + name
+	model := st.glyphs().Model + " " + name
 	segs := []Seg{{Key: "model", Kind: KindModel, Text: st.accent(model), Plain: model,
 		Rank: spec.Rank, Zone: zone, Group: "model"}}
 
@@ -129,7 +129,7 @@ func buildModel(s Sources, st Style, spec Spec) []Seg {
 		badges = append(badges, "fast")
 	}
 	if len(badges) > 0 {
-		j := strings.Join(badges, " "+Dot+" ")
+		j := strings.Join(badges, " "+st.glyphs().Dot+" ")
 		segs = append(segs, Seg{Key: "badges", Kind: KindModel, Text: st.muted(j), Plain: j,
 			Rank: rankOf(spec, rankBadges), Zone: zone, Group: "model"})
 	}
@@ -148,7 +148,7 @@ func buildPath(s Sources, st Style, spec Spec) []Seg {
 	if budget <= 0 {
 		budget = PathBudget
 	}
-	sp := shortPath(cwd, s.Home, budget)
+	sp := shortPath(cwd, s.Home, budget, st.glyphs().Ellipsis)
 
 	// Dim the parents, hold the leaf: the folder you are in is the part the
 	// eye should land on, not the path that led there (§13 rule 7).
@@ -166,11 +166,20 @@ func buildGit(s Sources, st Style, spec Spec) []Seg {
 		return nil
 	}
 	zone := zoneOf(spec, ZoneLeft)
+	gl := st.glyphs()
 
 	// The branch does not go green when clean: saturated colour means a meter
 	// reading, nothing else (§13 rule 1). The counts are coloured because each
 	// one is a number you may need to act on.
-	text, plain := st.location(g.Branch), g.Branch
+	//
+	// A tier whose font was measured to have the powerline branch glyph
+	// prefixes it (§6.3's `nerdfont` row). Every other tier says "main", which
+	// needs no icon to be read as a branch.
+	branch := g.Branch
+	if gl.Branch != "" {
+		branch = gl.Branch + " " + branch
+	}
+	text, plain := st.location(branch), branch
 	for _, c := range []struct {
 		show  string
 		label string
@@ -194,10 +203,10 @@ func buildGit(s Sources, st Style, spec Spec) []Seg {
 
 	var drift []string
 	if g.Ahead != 0 && spec.shows(ShowAhead) {
-		drift = append(drift, Ahead+strconv.Itoa(g.Ahead))
+		drift = append(drift, gl.Ahead+strconv.Itoa(g.Ahead))
 	}
 	if g.Behind != 0 && spec.shows(ShowBehind) {
-		drift = append(drift, Behind+strconv.Itoa(g.Behind))
+		drift = append(drift, gl.Behind+strconv.Itoa(g.Behind))
 	}
 	if len(drift) > 0 {
 		j := strings.Join(drift, " ")
@@ -222,6 +231,9 @@ func buildPR(s Sources, st Style, spec Spec) []Seg {
 		color = st.Palette.Muted
 	}
 	f := "#" + pr.Number
+	if icon := st.glyphs().PR; icon != "" {
+		f = icon + " " + pr.Number
+	}
 	return []Seg{{Key: "pr", Kind: KindPR, Text: st.Painter.Paint(f, color), Plain: f,
 		Rank: spec.Rank, Zone: zoneOf(spec, ZoneLeft), Group: "pr"}}
 }
@@ -264,7 +276,7 @@ func buildCost(s Sources, st Style, spec Spec) []Seg {
 		plains = append(plains, f)
 	}
 	if removed != 0 {
-		f := Minus + strconv.FormatInt(removed, 10)
+		f := st.glyphs().Minus + strconv.FormatInt(removed, 10)
 		texts = append(texts, st.Painter.Paint(f, st.Palette.Danger.Text))
 		plains = append(plains, f)
 	}
@@ -299,7 +311,7 @@ func buildRateLimit(s Sources, st Style, spec Spec) []Seg {
 	// A bare duration next to a meter is ambiguous; the arrow makes it
 	// self-identifying — "until this window refills" (§13 rule 8).
 	if spec.ShowReset && window.ResetsAt != nil && *window.ResetsAt != 0 {
-		t := Resets + compactTime(*window.ResetsAt-s.Now)
+		t := st.glyphs().Resets + compactTime(*window.ResetsAt-s.Now)
 		segs = append(segs, Seg{Key: key + "-r", Kind: KindRateLimit, Text: st.muted(t), Plain: t,
 			Rank: rankOf(spec, rankResets), Zone: zone, Group: key, Dep: key})
 	}
