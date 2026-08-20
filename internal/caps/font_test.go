@@ -67,6 +67,13 @@ func refuseToRun(time.Duration, string, ...string) (string, error) {
 	return "", errors.New("no subprocess in this test")
 }
 
+// upath joins a path the way the machine being *described* writes it. Every
+// simulated macOS and Linux machine below uses forward slashes, on every host
+// — filepath.Join would write the host's separator into a description of
+// somebody else's filesystem, and the description would stop answering (see
+// ospath.go).
+func upath(parts ...string) string { return strings.Join(parts, "/") }
+
 // fixtureBytes loads a transcribed fixture font as a string, for fakeFS.
 func fixtureBytes(t *testing.T, name string) string {
 	t.Helper()
@@ -91,7 +98,7 @@ func TestConfiguredFontFamilyPerTerminal(t *testing.T) {
 			name: "kitty takes the last assignment and ignores auto",
 			env:  map[string]string{"TERM": "xterm-kitty"},
 			files: map[string]string{
-				filepath.Join(home, ".config", "kitty", "kitty.conf"): "font_family auto\nfont_size 13\nfont_family JetBrains Mono\n",
+				upath(home, ".config", "kitty", "kitty.conf"): "font_family auto\nfont_size 13\nfont_family JetBrains Mono\n",
 			},
 			wantFamily: "JetBrains Mono",
 			wantSource: FontFromKitty,
@@ -100,7 +107,7 @@ func TestConfiguredFontFamilyPerTerminal(t *testing.T) {
 			name: "kitty does not mistake font_size for font_family",
 			env:  map[string]string{"KITTY_WINDOW_ID": "1"},
 			files: map[string]string{
-				filepath.Join(home, ".config", "kitty", "kitty.conf"): "font_size 13\n",
+				upath(home, ".config", "kitty", "kitty.conf"): "font_size 13\n",
 			},
 			wantFamily: "",
 		},
@@ -108,7 +115,7 @@ func TestConfiguredFontFamilyPerTerminal(t *testing.T) {
 			name: "ghostty, quoted, past a comment",
 			env:  map[string]string{"TERM_PROGRAM": "ghostty"},
 			files: map[string]string{
-				filepath.Join(home, ".config", "ghostty", "config"): "# font-family = Wrong\nfont-family = \"Cascadia Code NF\"\n",
+				upath(home, ".config", "ghostty", "config"): "# font-family = Wrong\nfont-family = \"Cascadia Code NF\"\n",
 			},
 			wantFamily: "Cascadia Code NF",
 			wantSource: FontFromGhostty,
@@ -117,7 +124,7 @@ func TestConfiguredFontFamilyPerTerminal(t *testing.T) {
 			name: "alacritty only inside [font.normal]",
 			env:  map[string]string{"TERM_PROGRAM": "alacritty"},
 			files: map[string]string{
-				filepath.Join(home, ".config", "alacritty", "alacritty.toml"): "" +
+				upath(home, ".config", "alacritty", "alacritty.toml"): "" +
 					"[font.bold]\nfamily = \"Wrong\"\n\n[font.normal]\nfamily = \"DejaVu Sans Mono\"\n",
 			},
 			wantFamily: "DejaVu Sans Mono",
@@ -126,7 +133,7 @@ func TestConfiguredFontFamilyPerTerminal(t *testing.T) {
 		{
 			name:       "wezterm is deliberately not read",
 			env:        map[string]string{"TERM_PROGRAM": "WezTerm"},
-			files:      map[string]string{filepath.Join(home, ".wezterm.lua"): "return { font = 'Monaco' }"},
+			files:      map[string]string{upath(home, ".wezterm.lua"): "return { font = 'Monaco' }"},
 			wantFamily: "",
 		},
 		{
@@ -190,7 +197,7 @@ func TestITermFontFamilyUsesTheSessionProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	fs := newFakeFS("/", map[string]string{
-		filepath.Join(home, "Library", "Preferences", itermPrefs): string(profile),
+		upath(home, "Library", "Preferences", itermPrefs): string(profile),
 	})
 	for _, tc := range []struct{ profileName, want string }{
 		{"", "Monaco"},               // the Default Bookmark Guid
@@ -224,13 +231,13 @@ func TestFindFontFileConfirmsWithTheNameTable(t *testing.T) {
 	files := map[string]string{
 		// Two files share a prefix, and the shorter stem is not always the
 		// right answer — the name table is what decides.
-		filepath.Join(dir, "CascadiaCode.ttf"):   fixtureBytes(t, "cascadia-code"),
-		filepath.Join(dir, "CascadiaCodeNF.ttf"): fixtureBytes(t, "cascadia-code-nf"),
-		filepath.Join(dir, "Monaco.ttf"):         fixtureBytes(t, "monaco"),
+		upath(dir, "CascadiaCode.ttf"):   fixtureBytes(t, "cascadia-code"),
+		upath(dir, "CascadiaCodeNF.ttf"): fixtureBytes(t, "cascadia-code-nf"),
+		upath(dir, "Monaco.ttf"):         fixtureBytes(t, "monaco"),
 		// A file whose name matches nothing and whose bytes are not a font.
-		filepath.Join(dir, "Broken.ttf"): "not a font at all",
+		upath(dir, "Broken.ttf"): "not a font at all",
 		// A non-font that must be skipped by extension.
-		filepath.Join(dir, "fonts.list"): "ignore me",
+		upath(dir, "fonts.list"): "ignore me",
 	}
 	fs := newFakeFS("/", files)
 	o := Options{Env: fixedEnv(nil), GOOS: "darwin", ReadFile: fs.readFile, ReadDir: fs.readDir, Run: refuseToRun}
@@ -239,11 +246,11 @@ func TestFindFontFileConfirmsWithTheNameTable(t *testing.T) {
 		family string
 		want   string
 	}{
-		{"Monaco", filepath.Join(dir, "Monaco.ttf")},
-		{"Cascadia Code", filepath.Join(dir, "CascadiaCode.ttf")},
-		{"Cascadia Code NF", filepath.Join(dir, "CascadiaCodeNF.ttf")},
-		{"cascadia code", filepath.Join(dir, "CascadiaCode.ttf")}, // case and spacing do not matter
-		{"Comic Sans MS", ""}, // not installed
+		{"Monaco", upath(dir, "Monaco.ttf")},
+		{"Cascadia Code", upath(dir, "CascadiaCode.ttf")},
+		{"Cascadia Code NF", upath(dir, "CascadiaCodeNF.ttf")},
+		{"cascadia code", upath(dir, "CascadiaCode.ttf")}, // case and spacing do not matter
+		{"Comic Sans MS", ""},                             // not installed
 		{"", ""},
 	} {
 		t.Run(tc.family, func(t *testing.T) {
@@ -295,10 +302,10 @@ func TestFindFontFileFollowsTheSystemFontAlias(t *testing.T) {
 		"cmap": wrapCmap(handFormat4, 3, 1),
 		"name": buildNameTable(".SF NS Mono"),
 	})
-	fs := newFakeFS("/", map[string]string{filepath.Join(dir, "SFNSMono.ttf"): string(sfMono)})
+	fs := newFakeFS("/", map[string]string{upath(dir, "SFNSMono.ttf"): string(sfMono)})
 	o := Options{Env: fixedEnv(nil), GOOS: "darwin", ReadFile: fs.readFile, ReadDir: fs.readDir, Run: refuseToRun}
 	got, ok := o.withDefaults().findFontFile("SF Mono")
-	if !ok || got != filepath.Join(dir, "SFNSMono.ttf") {
+	if !ok || got != upath(dir, "SFNSMono.ttf") {
 		t.Errorf("findFontFile(\"SF Mono\") = %q, %v", got, ok)
 	}
 }
@@ -312,7 +319,7 @@ func TestResolveFontOnLinuxUsesFontconfig(t *testing.T) {
 		return "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf\tDejaVu Sans Mono,DejaVu Sans Mono Book\n", nil
 	}
 	fs := newFakeFS("/", map[string]string{
-		filepath.Join(home, ".config", "kitty", "kitty.conf"): "font_family DejaVu Sans Mono\n",
+		upath(home, ".config", "kitty", "kitty.conf"): "font_family DejaVu Sans Mono\n",
 	})
 	o := Options{
 		Env: fixedEnv(map[string]string{"TERM": "xterm-kitty"}), Home: home, GOOS: "linux",
@@ -381,7 +388,7 @@ func TestResolveFontUnresolvedIsNotAFailure(t *testing.T) {
 // A font file that resolves but does not parse degrades the same way.
 func TestMeasureTierOnAnUnparseableFont(t *testing.T) {
 	const dir = "/System/Library/Fonts"
-	fs := newFakeFS("/", map[string]string{filepath.Join(dir, "Monaco.ttf"): "\x00\x01\x00\x00 truncated"})
+	fs := newFakeFS("/", map[string]string{upath(dir, "Monaco.ttf"): "\x00\x01\x00\x00 truncated"})
 	o := Options{
 		Env:      fixedEnv(map[string]string{"TERM_PROGRAM": "ghostty"}),
 		Home:     "/home/u",
@@ -507,5 +514,62 @@ func TestWindowsTerminalFaceOnGarbage(t *testing.T) {
 		if face, ok := windowsTerminalFace([]byte(in)); ok {
 			t.Errorf("windowsTerminalFace(%q) = %q, true", in, face)
 		}
+	}
+}
+
+// The regression that made the Windows runner advisory for a release: every
+// path these ladders build belongs to the machine being described, so it must
+// be spelled the way *that* machine spells it and not the way this one does.
+// Before this, a Windows runner asked a described macOS filesystem for
+// `\System\Library\Fonts\Monaco.ttf`, got nothing, and reported the font
+// unresolvable — on the one platform whose own ladder nobody else runs.
+func TestSimulatedPathsUseTheSimulatedSeparator(t *testing.T) {
+	for _, tc := range []struct {
+		goos, home, dir, sep, wrong string
+	}{
+		{goos: "darwin", home: "/home/mac", dir: "/System/Library/Fonts", sep: "/", wrong: `\`},
+		{goos: "linux", home: "/home/tux", dir: "/usr/share/fonts", sep: "/", wrong: `\`},
+		{goos: "windows", home: `C:\Users\me`, dir: `C:\Windows\Fonts`, sep: `\`, wrong: "/"},
+	} {
+		t.Run(tc.goos, func(t *testing.T) {
+			o := Options{Env: fixedEnv(map[string]string{"WINDIR": `C:\Windows`}),
+				Home: tc.home, GOOS: tc.goos, Run: refuseToRun}
+
+			// Every directory the search order names, and every path handed
+			// to the reader while walking one.
+			var visited []string
+			visited = append(visited, o.fontDirs()...)
+			o.ReadDir = func(dir string) ([]DirEntry, error) {
+				if dir != tc.dir {
+					return nil, os.ErrNotExist
+				}
+				return []DirEntry{{Name: "sub", IsDir: true}, {Name: "Monaco.ttf"}}, nil
+			}
+			o.ReadFile = func(path string) ([]byte, error) {
+				visited = append(visited, path)
+				return nil, os.ErrNotExist
+			}
+			o.withDefaults().walkFontDir(tc.dir, 0, func(path, _ string) bool {
+				visited = append(visited, path)
+				return true
+			})
+			o.withDefaults().findFontFile("Monaco")
+
+			if len(visited) < 2 {
+				t.Fatalf("nothing was visited: %v", visited)
+			}
+			for _, p := range visited {
+				// A drive letter is not a separator, and neither is a bare
+				// directory name: only a path that mixes in the *other*
+				// platform's separator is the bug.
+				if strings.Contains(p, tc.wrong) {
+					t.Errorf("%s path %q contains %q; this machine's separator leaked in",
+						tc.goos, p, tc.wrong)
+				}
+				if !strings.Contains(p, tc.sep) {
+					t.Errorf("%s path %q is not joined with %q", tc.goos, p, tc.sep)
+				}
+			}
+		})
 	}
 }

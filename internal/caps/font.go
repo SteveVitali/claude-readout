@@ -209,7 +209,7 @@ func (o Options) itermFontFamily() (string, bool) {
 	if o.Home == "" {
 		return "", false
 	}
-	data, err := o.readFile(filepath.Join(o.Home, "Library", "Preferences", itermPrefs))
+	data, err := o.readFile(o.join(o.Home, "Library", "Preferences", itermPrefs))
 	if err != nil {
 		return "", false
 	}
@@ -423,7 +423,7 @@ func (o Options) fontDirs() []string {
 	switch o.GOOS {
 	case "darwin":
 		if o.Home != "" {
-			dirs = append(dirs, filepath.Join(o.Home, "Library", "Fonts"))
+			dirs = append(dirs, o.join(o.Home, "Library", "Fonts"))
 		}
 		dirs = append(dirs,
 			"/Library/Fonts",
@@ -432,18 +432,18 @@ func (o Options) fontDirs() []string {
 		)
 	case "windows":
 		if local, ok := o.Env("LOCALAPPDATA"); ok && local != "" {
-			dirs = append(dirs, local+`\Microsoft\Windows\Fonts`)
+			dirs = append(dirs, o.join(local, "Microsoft", "Windows", "Fonts"))
 		}
 		windir, ok := o.Env("WINDIR")
 		if !ok || windir == "" {
 			windir = `C:\Windows`
 		}
-		dirs = append(dirs, windir+`\Fonts`)
+		dirs = append(dirs, o.join(windir, "Fonts"))
 	default:
 		if o.Home != "" {
 			dirs = append(dirs,
-				filepath.Join(o.Home, ".local", "share", "fonts"),
-				filepath.Join(o.Home, ".fonts"),
+				o.join(o.Home, ".local", "share", "fonts"),
+				o.join(o.Home, ".fonts"),
 			)
 		}
 		dirs = append(dirs, "/usr/local/share/fonts", "/usr/share/fonts")
@@ -506,8 +506,8 @@ func (o Options) findFontFile(family string) (string, bool) {
 	// "cascadiacodeitalic.ttf" and "cascadiacodenf.ttf", the one that adds
 	// nothing to the family name is the one the family names. Longest first
 	// among the shorter class, for the same reason read the other way.
-	candidates := append(exact, byLength(longer, true)...)
-	candidates = append(candidates, byLength(shorter, false)...)
+	candidates := append(exact, o.byLength(longer, true)...)
+	candidates = append(candidates, o.byLength(shorter, false)...)
 	if len(candidates) > maxFontCandidates {
 		candidates = candidates[:maxFontCandidates]
 	}
@@ -546,10 +546,7 @@ func (o Options) walkFontDir(dir string, depth int, visit func(path, stem string
 		return true
 	}
 	for _, e := range entries {
-		path := filepath.Join(dir, e.Name)
-		if o.GOOS == "windows" {
-			path = dir + `\` + e.Name
-		}
+		path := o.join(dir, e.Name)
 		if e.IsDir {
 			if !o.walkFontDir(path, depth+1, visit) {
 				return false
@@ -671,13 +668,17 @@ func unquote(s string) string {
 // byLength orders paths by the length of their filename, ascending or
 // descending. It is an insertion sort because these slices hold a handful of
 // entries and a stable order is worth more here than an asymptote.
-func byLength(paths []string, ascending bool) []string {
+//
+// The filename is taken with o.base rather than filepath.Base: these paths
+// were built for o.GOOS, and on the wrong host filepath.Base finds no
+// separator at all and compares whole paths instead of names.
+func (o Options) byLength(paths []string, ascending bool) []string {
 	out := append([]string(nil), paths...)
 	before := func(a, b string) bool {
 		if ascending {
-			return len(filepath.Base(a)) < len(filepath.Base(b))
+			return len(o.base(a)) < len(o.base(b))
 		}
-		return len(filepath.Base(a)) > len(filepath.Base(b))
+		return len(o.base(a)) > len(o.base(b))
 	}
 	for i := 1; i < len(out); i++ {
 		for j := i; j > 0 && before(out[j], out[j-1]); j-- {

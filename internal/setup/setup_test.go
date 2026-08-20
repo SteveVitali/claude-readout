@@ -49,6 +49,16 @@ func newMachine(t *testing.T) *machine {
 	return m
 }
 
+// command is what this machine's `init` writes into settings.json: this
+// program's path with forward slashes, whatever separator the host uses to
+// name it (§7.1 — Claude Code hands the command to Git Bash, which eats
+// backslashes). Assertions compare against this rather than against m.self,
+// which is the host's spelling of the same file.
+func (m *machine) command() string { return setup.StatusLineCommand(m.self) }
+
+// self is the program, spelled the way the command spells it.
+func (m *machine) slashSelf() string { return filepath.ToSlash(m.self) }
+
 func (m *machine) write(path, contents string) {
 	m.t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -178,7 +188,7 @@ func TestInitInstallsTheStatusLine(t *testing.T) {
 		t.Errorf("status = %q: %s", f.Status, details(f))
 	}
 	got := m.read(m.settingsPath())
-	for _, want := range []string{`"type": "command"`, m.self + " render"} {
+	for _, want := range []string{`"type": "command"`, m.command()} {
 		if !strings.Contains(got, want) {
 			t.Errorf("settings.json = %q, want it to contain %q", got, want)
 		}
@@ -236,7 +246,7 @@ func TestInitPreservesTheRestOfSettings(t *testing.T) {
 			t.Errorf("settings.json lost %s:\n%s", want, after)
 		}
 	}
-	if !strings.Contains(after, m.self+" render") {
+	if !strings.Contains(after, m.command()) {
 		t.Errorf("the command was not updated:\n%s", after)
 	}
 	if got := m.read(m.settingsPath() + ".bak"); got != before {
@@ -269,7 +279,7 @@ func TestInitWillNotReplaceSomebodyElsesStatusLine(t *testing.T) {
 	if r := m.run(setup.Options{Force: true}); finding(t, r, "init.status-line").Status != doctor.OK {
 		t.Error("--force did not replace it")
 	}
-	if got := m.read(m.settingsPath()); !strings.Contains(got, m.self) {
+	if got := m.read(m.settingsPath()); !strings.Contains(got, m.slashSelf()) {
 		t.Errorf("after --force: %s", got)
 	}
 	if got := m.read(m.settingsPath() + ".bak"); got != theirs {
@@ -307,7 +317,7 @@ func TestUninstallRemovesOnlyOurEntry(t *testing.T) {
 	m := newMachine(t)
 	m.settings(`{
   "model": "opus",
-  "statusLine": {"type": "command", "command": "` + m.self + ` render"}
+  "statusLine": {"type": "command", "command": "` + m.slashSelf() + ` render"}
 }
 `)
 	r := m.run(setup.Options{Uninstall: true})

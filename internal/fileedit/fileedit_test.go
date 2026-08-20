@@ -85,6 +85,36 @@ func TestTilde(t *testing.T) {
 	}
 }
 
+// Display is what a report prints, and a report is pinned by goldens that
+// have to be byte-identical on all three of §12.1's runners. So the answer
+// cannot depend on which one is asking.
+func TestDisplayIsHostIndependent(t *testing.T) {
+	for _, tc := range []struct{ name, path, home, want string }{
+		{"a described mac", "/home/mac/.claude/settings.json", "/home/mac", "~/.claude/settings.json"},
+		{"a described windows machine", `C:\Users\me\.claude\settings.json`, "C:/Users/me", "~/.claude/settings.json"},
+		{"a windows machine, backslashed home", `C:\Users\me\.claude\settings.json`, `C:\Users\me`, "~/.claude/settings.json"},
+		{"outside the home directory", `C:\Windows\Fonts\consola.ttf`, "C:/Users/me", "C:/Windows/Fonts/consola.ttf"},
+		{"the home directory itself", `C:\Users\me`, "C:/Users/me", "~"},
+		{"no home", `C:\Users\me\x`, "", "C:/Users/me/x"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := fileedit.Display(tc.path, tc.home); got != tc.want {
+				t.Errorf("Display(%q, %q) = %q, want %q", tc.path, tc.home, got, tc.want)
+			}
+		})
+	}
+}
+
+// Tilde, by contrast, hands back what it was given. §7.1's diagnosis is that
+// the backslashes in a status line command are eaten by Git Bash, and a report
+// that tidied them away would be describing a command that works.
+func TestTildeLeavesACommandAlone(t *testing.T) {
+	const command = `C:\Users\me\bin\claude-readout.exe render`
+	if got := fileedit.Tilde(command, "C:/Users/me"); got != command {
+		t.Errorf("Tilde rewrote a command: %q", got)
+	}
+}
+
 // Every case here is one a real config file produces. It is the whole of the
 // config edit `doctor --fix` and `init` make.
 func TestInsertTOMLKey(t *testing.T) {

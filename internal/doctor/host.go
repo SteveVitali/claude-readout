@@ -44,7 +44,7 @@ func (d Deps) claudeVersion() Finding {
 
 func (d Deps) settingsFile(set claudecode.Settings) Finding {
 	f := Finding{ID: "claude-code.settings", Label: "settings.json",
-		Value: tildeIn(set.Path, d.Home), Status: OK}
+		Value: pathIn(set.Path, d.Home), Status: OK}
 	switch {
 	case set.Path == "":
 		return f.withValue("unknown").
@@ -55,7 +55,7 @@ func (d Deps) settingsFile(set claudecode.Settings) Finding {
 		return f.fail(manualFix("claude-code.settings.malformed",
 			"%s is not valid JSON. Claude Code cannot read it either, so nothing it "+
 				"configures is in effect; fix the JSON and this line goes green.",
-			tildeIn(set.Path, d.Home)))
+			pathIn(set.Path, d.Home)))
 	}
 	return f
 }
@@ -78,7 +78,7 @@ func (d Deps) statusLineCommand(set claudecode.Settings) Finding {
 		return f.withValue("(not configured)").fail(manualFix("claude-code.status-line.absent",
 			"Claude Code is not running any status line. Add this to %s: "+
 				`"statusLine": {"type": "command", "command": %q}`,
-			tildeIn(set.Path, d.Home), self+" render"))
+			pathIn(set.Path, d.Home), self+" render"))
 	}
 
 	f = f.withValue(tildeIn(command, d.Home))
@@ -108,7 +108,7 @@ func (d Deps) statusLineCommand(set claudecode.Settings) Finding {
 		return f.fail(manualFix("claude-code.status-line.other",
 			"Claude Code is running this, not claude-readout. To switch, set "+
 				`statusLine.command in %s to %q — the file it replaces is left alone.`,
-			tildeIn(set.Path, d.Home), self+" render"))
+			pathIn(set.Path, d.Home), self+" render"))
 	}
 	if !strings.Contains(command, "render") {
 		return f.fail(manualFix("claude-code.status-line.no-subcommand",
@@ -120,12 +120,12 @@ func (d Deps) statusLineCommand(set claudecode.Settings) Finding {
 		// of any other type never invokes this program at all.
 		return f.fail(manualFix("claude-code.status-line.type",
 			`statusLine.type is %q, so Claude Code will not execute this command. `+
-				`Set "type": "command" in %s.`, t, tildeIn(set.Path, d.Home)))
+				`Set "type": "command" in %s.`, t, pathIn(set.Path, d.Home)))
 	}
 	if path := claudecode.CommandPath(command); path != "" && !d.exists(path) {
 		return f.fail(manualFix("claude-code.status-line.missing-binary",
 			"%s does not exist, so Claude Code has nothing to run. Point statusLine.command "+
-				"at %q.", tildeIn(path, d.Home), self+" render"))
+				"at %q.", pathIn(path, d.Home), self+" render"))
 	}
 	return f
 }
@@ -202,7 +202,7 @@ func (d Deps) selfPath() string {
 	if exe == "" {
 		return "claude-readout"
 	}
-	return tildeIn(exe, d.Home)
+	return pathIn(exe, d.Home)
 }
 
 func (d Deps) exists(path string) bool {
