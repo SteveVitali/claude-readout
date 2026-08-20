@@ -293,3 +293,61 @@ func TestRenderRejectsArguments(t *testing.T) {
 		t.Errorf("exit code = %d, want 1", code)
 	}
 }
+
+// §6.3 rung 1 and rung 2, seen from outside the binary: a pinned glyph tier
+// has to reach the printed line, or "detection is a default, never a cage" is
+// only true inside internal/caps.
+func TestRenderLineGlyphTierLadder(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{
+			name: "the default tier is the reference's",
+			want: "◆ Opus 5 1M high   ~/agent-skills  │  ctx ████▒▒▒▒▒▒▒▒▒▒  34%",
+		},
+		{
+			name: "CLAUDE_READOUT_GLYPHS pins it",
+			env:  map[string]string{caps.EnvGlyphs: "ascii"},
+			// Note the boundary cell: with colour off, `ascii` still shows the
+			// three meter states as three characters where `unicode` shows two
+			// (§13.2 — the tier is a complete experience, not a punishment).
+			want: "* Opus 5 1M high   ~/agent-skills  |  ctx ####=---------  34%",
+		},
+		{
+			name: "an unknown value is ignored rather than rejected",
+			env:  map[string]string{caps.EnvGlyphs: "wingdings"},
+			want: "◆ Opus 5 1M high   ~/agent-skills  │  ctx ████▒▒▒▒▒▒▒▒▒▒  34%",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{"CLAUDE_READOUT_WIDTH": "120", "NO_COLOR": "1"}
+			for k, v := range tc.env {
+				env[k] = v
+			}
+			got := renderLine(strings.NewReader(nominalPayload), testDeps(env))
+			if !strings.HasPrefix(got, tc.want) {
+				t.Errorf("renderLine =\n %q\nwant a line starting\n %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// And the config pin, through the real precedence chain and a real file.
+func TestRenderLineHonoursConfiguredGlyphs(t *testing.T) {
+	c := newCLI(t)
+	c.writeConfig("[theme]\nglyphs = \"extended\"\n")
+
+	d := testDeps(map[string]string{"CLAUDE_READOUT_WIDTH": "120", "NO_COLOR": "1"})
+	d.home = c.home
+	d.configPath = c.configPath()
+
+	got := renderLine(strings.NewReader(nominalPayload), d)
+	if !strings.Contains(got, "░") {
+		t.Errorf("configured `extended` did not reach the line: %q", got)
+	}
+	if strings.Contains(got, "▒") {
+		t.Errorf("the unicode track survived a configured `extended`: %q", got)
+	}
+}
