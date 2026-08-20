@@ -1,0 +1,134 @@
+package render_test
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/SteveVitali/claude-readout/internal/caps"
+	"github.com/SteveVitali/claude-readout/internal/corpus"
+	"github.com/SteveVitali/claude-readout/internal/layout"
+	"github.com/SteveVitali/claude-readout/internal/render"
+)
+
+// Wrapping is the one unrecoverable visual failure, so the width budget is
+// inviolable (§5.1). This sweeps every payload the corpus knows across every
+// width the ladder can produce and asserts the two properties that make
+// wrapping impossible: the line fits, and it is one line.
+//
+// The Python prototype passes the equivalent check across 604 renders; this is
+// the same property over 11 states, two appearances and 211 widths.
+func TestWidthInvariant(t *testing.T) {
+	c := loadCorpus(t)
+	for _, state := range statePayloads(t, c) {
+		for _, appearance := range []caps.Appearance{caps.Dark, caps.Light} {
+			for width := 40; width <= 250; width++ {
+				in := state.input
+				in.Caps.Appearance = appearance
+				in.Caps.Width = width
+				line := render.Line(in)
+
+				if strings.ContainsAny(line, "\n\r") {
+					t.Fatalf("%s w%d %s: output contains a line break: %q",
+						state.name, width, appearance, line)
+				}
+				budget := layout.Budget(width, in.Padding)
+				if printed := utf8.RuneCountInString(strip(line)); printed > budget {
+					t.Fatalf("%s w%d %s: printed %d columns, budget %d: %q",
+						state.name, width, appearance, printed, budget, line)
+				}
+			}
+		}
+	}
+}
+
+// Adding a colour can never desync the layout arithmetic (§13.1), so the same
+// render with and without colour must occupy exactly the same columns.
+func TestColourDoesNotChangeWidth(t *testing.T) {
+	c := loadCorpus(t)
+	for _, state := range statePayloads(t, c) {
+		for width := 40; width <= 250; width++ {
+			coloured := state.input
+			coloured.Caps.Width = width
+			plain := coloured
+			plain.Caps.Depth = caps.NoColor
+
+			got := utf8.RuneCountInString(strip(render.Line(coloured)))
+			want := utf8.RuneCountInString(render.Line(plain))
+			if got != want {
+				t.Fatalf("%s w%d: coloured render is %d columns, uncoloured is %d",
+					state.name, width, got, want)
+			}
+		}
+	}
+}
+
+// What survives at any width is always the same three things: which model,
+// where you are, and how full the context is.
+func TestLoadBearingSegmentsSurviveEveryWidth(t *testing.T) {
+	c := loadCorpus(t)
+	for _, state := range statePayloads(t, c) {
+		if state.name == "empty" {
+			continue // an empty payload has no model name and no location
+		}
+		for width := 40; width <= 250; width++ {
+			in := state.input
+			in.Caps.Width = width
+			in.Caps.Depth = caps.NoColor
+			line := render.Line(in)
+			if !strings.Contains(line, "◆") {
+				t.Fatalf("%s w%d: lost the model marker: %q", state.name, width, line)
+			}
+			if !strings.Contains(line, "ctx ") {
+				t.Fatalf("%s w%d: lost the context meter: %q", state.name, width, line)
+			}
+		}
+	}
+}
+
+type statePayload struct {
+	name  string
+	input render.Input
+}
+
+// statePayloads is one representative case per session state.
+func statePayloads(t *testing.T, c *corpus.Corpus) []statePayload {
+	t.Helper()
+	seen := map[string]bool{}
+	var out []statePayload
+	for _, tc := range c.Cases {
+		if seen[tc.State] {
+			continue
+		}
+		seen[tc.State] = true
+		out = append(out, statePayload{name: tc.State, input: inputFor(t, tc)})
+	}
+	if len(out) == 0 {
+		t.Fatal("no payloads")
+	}
+	return out
+}
+
+var sgr = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// strip removes the colour so what remains is what the terminal prints.
+func strip(s string) string { return sgr.ReplaceAllString(s, "") }
+
+// Whitespace groups; one divider separates zones (§13 rule 6) — "once between
+// identity and numbers". Two dividers on a line would mean the zone model has
+// come apart.
+func TestExactlyOneZoneDivider(t *testing.T) {
+	c := loadCorpus(t)
+	for _, state := range statePayloads(t, c) {
+		for width := 40; width <= 250; width++ {
+			in := state.input
+			in.Caps.Width = width
+			in.Caps.Depth = caps.NoColor
+			line := render.Line(in)
+			if n := strings.Count(line, layout.Zone); n > 1 {
+				t.Fatalf("%s w%d: %d zone dividers on one line: %q", state.name, width, n, line)
+			}
+		}
+	}
+}

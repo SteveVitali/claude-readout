@@ -1,0 +1,14 @@
+# transcribed from reference/corpus/golden.json -- the frozen reference corpus, not from this program
+state: empty
+payload: empty.json
+width: 60
+padding: 0
+appearance: dark
+depth: truecolor
+tier: unicode
+now: 1787200000
+home: /Users/stevenvitali
+git: none
+renewal: 19
+---
+\e[1;38;2;240;136;62m◆ Claude\e[0m  │  \e[38;2;125;133;144mctx \e[0m\e[38;2;74;84;96m▒▒▒▒▒▒▒▒▒▒▒▒▒▒\e[0m \e[38;2;86;211;100m  0%\e[0m   \e[38;2;177;186;196m$0.00\e[0m   \e[38;2;125;133;144mrenew 19d\e[0m\n

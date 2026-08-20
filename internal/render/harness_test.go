@@ -1,0 +1,131 @@
+package render_test
+
+import (
+	"strconv"
+	"testing"
+
+	"github.com/SteveVitali/claude-readout/internal/caps"
+	"github.com/SteveVitali/claude-readout/internal/corpus"
+	"github.com/SteveVitali/claude-readout/internal/git"
+	"github.com/SteveVitali/claude-readout/internal/render"
+	"github.com/SteveVitali/claude-readout/internal/schema"
+)
+
+// The corpus was captured on the author's machine, and two of its inputs are
+// facts about that machine rather than about the payload. Both are pinned here
+// so the corpus reproduces anywhere.
+//
+//   - corpusHome is the home directory the prototype contracted to "~".
+//   - The prototype shells out to git and reads ~/.claude.json. Neither is
+//     reproducible, so the corpus records what those readers returned and the
+//     harness replays it. Payloads carry no git state of their own.
+const corpusHome = "/Users/stevenvitali"
+
+// corpusRenewal is what ~/.claude.json yielded when the corpus was captured.
+// 32 of the 112 cases render "renew 19d"; missing this stub fails all of them.
+const corpusRenewal = 19
+
+// gitFixtures are the git states the corpus implies, by name. Only one
+// directory in the corpus is a repository.
+var gitFixtures = map[string]git.State{
+	"none":         {},
+	"agent-skills": {Repo: "agent-skills", Branch: "main"},
+}
+
+// gitFixtureFor names the fixture for a working directory. The corpus's
+// agent-skills checkout is clean; every other path — the home directory, an
+// unrelated project, an absent cwd — is not a repository at all.
+func gitFixtureFor(cwd string) string {
+	if cwd == corpusHome+"/agent-skills" {
+		return "agent-skills"
+	}
+	return "none"
+}
+
+// inputFor rebuilds a render.Input from a corpus case: the payload, the pinned
+// environment, and the replayed external readers.
+func inputFor(t *testing.T, c corpus.Case) render.Input {
+	t.Helper()
+
+	payload, ok := schema.Decode(c.Stdin)
+	if !ok {
+		t.Fatalf("%s: corpus payload is not valid JSON", c.ID)
+	}
+
+	cw := caps.Default()
+	if a, ok := caps.ParseAppearance(c.Env["CC_STATUSLINE_THEME"]); ok {
+		cw.Appearance = a
+	}
+	if w, err := strconv.Atoi(c.Env["CC_STATUSLINE_WIDTH"]); err == nil {
+		cw.Width = w
+	}
+	// NO_COLOR is absolute: any value, including the empty string.
+	if _, ok := c.Env["NO_COLOR"]; ok {
+		cw.Depth = caps.NoColor
+	}
+
+	now, err := strconv.ParseFloat(c.Env["CC_STATUSLINE_NOW"], 64)
+	if err != nil {
+		t.Fatalf("%s: corpus pins no clock: %v", c.ID, err)
+	}
+
+	cwd := payload.Workspace.CurrentDir
+	if cwd == "" {
+		cwd = payload.Cwd
+	}
+	renewal := corpusRenewal
+
+	return render.Input{
+		Payload: payload,
+		Git:     gitFixtures[gitFixtureFor(cwd)],
+		Renewal: &renewal,
+		Now:     now,
+		Home:    corpusHome,
+		Caps:    cw,
+	}
+}
+
+func loadCorpus(t *testing.T) *corpus.Corpus {
+	t.Helper()
+	c, err := corpus.Load()
+	if err != nil {
+		t.Fatalf("load corpus: %v", err)
+	}
+	if len(c.Cases) == 0 {
+		t.Fatal("corpus is empty")
+	}
+	return c
+}
+
+// corpusForBench builds inputs outside a *testing.T, for benchmarks.
+func corpusForBench() (map[string]render.Input, error) {
+	c, err := corpus.Load()
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]render.Input, len(c.Cases))
+	for _, tc := range c.Cases {
+		payload, _ := schema.Decode(tc.Stdin)
+		cw := caps.Default()
+		if a, ok := caps.ParseAppearance(tc.Env["CC_STATUSLINE_THEME"]); ok {
+			cw.Appearance = a
+		}
+		if w, err := strconv.Atoi(tc.Env["CC_STATUSLINE_WIDTH"]); err == nil {
+			cw.Width = w
+		}
+		if _, ok := tc.Env["NO_COLOR"]; ok {
+			cw.Depth = caps.NoColor
+		}
+		now, _ := strconv.ParseFloat(tc.Env["CC_STATUSLINE_NOW"], 64)
+		cwd := payload.Workspace.CurrentDir
+		if cwd == "" {
+			cwd = payload.Cwd
+		}
+		renewal := corpusRenewal
+		out[tc.ID] = render.Input{
+			Payload: payload, Git: gitFixtures[gitFixtureFor(cwd)],
+			Renewal: &renewal, Now: now, Home: corpusHome, Caps: cw,
+		}
+	}
+	return out, nil
+}
