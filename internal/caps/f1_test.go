@@ -101,6 +101,7 @@ func TestF1ITermDarkVariantKey(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:      env(kv),
 				Home:     f1Home,
+				GOOS:     "darwin",
 				ReadFile: f1Files(t, tc.profile, tc.appearance),
 			})
 			if got.Appearance != tc.want {
@@ -127,6 +128,7 @@ func TestF1PlainKeyIsTheWrongAnswer(t *testing.T) {
 	got := caps.Detect(caps.Options{
 		Env:      env(map[string]string{"TERM_PROGRAM": "iTerm.app"}),
 		Home:     f1Home,
+		GOOS:     "darwin",
 		ReadFile: f1Files(t, "com.googlecode.iterm2.plist", ""), // appearance unknown
 	})
 	if got.Appearance != caps.Light {
@@ -153,6 +155,7 @@ func TestF1VariantKeyIsGatedOnTheProfileSwitch(t *testing.T) {
 	got := caps.Detect(caps.Options{
 		Env:  env(map[string]string{"TERM_PROGRAM": "iTerm.app"}),
 		Home: f1Home,
+		GOOS: "darwin",
 		ReadFile: func(path string) ([]byte, error) {
 			if strings.HasSuffix(path, "com.googlecode.iterm2.plist") {
 				return []byte(off), nil

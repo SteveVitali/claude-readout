@@ -106,6 +106,7 @@ func TestTerminalConfigBackground(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:  fakeEnv(tc.env),
 				Home: home,
+				GOOS: "linux",
 				ReadFile: func(path string) ([]byte, error) {
 					if path == tc.path {
 						return []byte(tc.content), nil
@@ -171,6 +172,7 @@ func TestTerminalConfigNonAnswers(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:  fakeEnv(tc.env),
 				Home: home,
+				GOOS: "linux",
 				ReadFile: func(path string) ([]byte, error) {
 					if path == tc.path {
 						return []byte(tc.content), nil
@@ -202,6 +204,7 @@ func TestAppleTerminalUsesTheOSAppearance(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:  fakeEnv(map[string]string{"TERM_PROGRAM": "Apple_Terminal"}),
 				Home: home,
+				GOOS: "darwin",
 				ReadFile: func(path string) ([]byte, error) {
 					if filepath.Base(path) == ".GlobalPreferences.plist" {
 						return os.ReadFile(filepath.Join("testdata", "f1", tc.fixture))
@@ -242,6 +245,7 @@ func TestTerminalConfigSurvivesGarbage(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:      fakeEnv(kv),
 				Home:     home,
+				GOOS:     "darwin",
 				ReadFile: func(string) ([]byte, error) { return []byte(content), nil },
 			})
 			if got.Appearance != caps.Light && got.Appearance != caps.Dark {
@@ -273,6 +277,7 @@ func TestTerminalRecognition(t *testing.T) {
 		got := caps.Detect(caps.Options{
 			Env:  fakeEnv(kv),
 			Home: home,
+			GOOS: "linux",
 			ReadFile: func(path string) ([]byte, error) {
 				if path == upath(home, ".config", "kitty", "kitty.conf") {
 					return []byte(conf), nil
@@ -290,6 +295,7 @@ func TestTerminalRecognition(t *testing.T) {
 	got := caps.Detect(caps.Options{
 		Env:      fakeEnv(map[string]string{"ITERM_SESSION_ID": "w0t0p0:1234"}),
 		Home:     f1Home,
+		GOOS:     "darwin",
 		ReadFile: f1Files(t, "com.googlecode.iterm2.plist", "GlobalPreferences-dark.plist"),
 	})
 	if got.Appearance != caps.Dark || got.AppearanceSource != caps.AppearanceFromTermConf {
