@@ -315,13 +315,6 @@ func buildRenew(s Sources, st Style, spec Spec) []Seg {
 		Rank: spec.Rank, Zone: zoneOf(spec, ZoneRight), Group: "renew"}}
 }
 
-// buildCustom is the escape hatch's placeholder. The command is parsed and
-// validated by internal/config, but running it needs the cache service and the
-// hard timeout that keep a slow command from stalling the footer — so until
-// those land, a custom segment renders nothing rather than shelling out
-// unsandboxed on the hot path.
-func buildCustom(Sources, Style, Spec) []Seg { return nil }
-
 func sortKinds(ks []Kind) {
 	sort.Slice(ks, func(i, j int) bool { return ks[i] < ks[j] })
 }

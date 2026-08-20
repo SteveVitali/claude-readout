@@ -8,14 +8,68 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/SteveVitali/claude-readout/internal/cache"
 )
+
+// DefaultTTL is how long a renewal date is assumed to hold. It moves once a
+// month, so six hours is generous and still guarantees the number is right on
+// the day it changes — the value the reference implementation settled on.
+const DefaultTTL = 6 * time.Hour
+
+// CacheKey names the cached answer. There is one per user and the cache is
+// already per-user, so the key needs nothing else in it.
+var CacheKey = cache.Key("renewal")
+
+// Reader reads the renewal date through a cache. Reading it means opening and
+// parsing the whole of ~/.claude.json, which is far too much work to repeat on
+// every UI event for a number that changes once a month.
+//
+// The zero Reader works and is uncached.
+type Reader struct {
+	// Cache is where the answer is kept. nil reads the file every time.
+	Cache *cache.Store
+	// TTL is how long a cached answer is used for. Zero means DefaultTTL;
+	// negative disables the cache without removing it.
+	TTL time.Duration
+}
+
+// entry is the cache's wire format. "days": null is a real answer — the file
+// exists and says nothing useful — and caching it is what stops a machine with
+// no subscription record re-reading the file on every render.
+type entry struct {
+	Days *int `json:"days"`
+}
+
+// Days reports how many days until the subscription renews, or nil when the
+// answer is not knowable.
+func (r Reader) Days(home string, now time.Time) *int {
+	ttl := r.TTL
+	if ttl == 0 {
+		ttl = DefaultTTL
+	}
+	if data, ok := r.Cache.Get(CacheKey, ttl); ok {
+		var e entry
+		if json.Unmarshal(data, &e) == nil {
+			return e.Days
+		}
+		// A corrupt entry is a miss, and one that is about to be overwritten.
+	}
+
+	days := RenewalDays(home, now)
+	if data, err := json.Marshal(entry{Days: days}); err == nil {
+		// A cache that cannot be written costs a file read on the next render
+		// and nothing else.
+		_ = r.Cache.Put(CacheKey, data)
+	}
+	return days
+}
 
 // RenewalDays reports how many days until the subscription renews, or nil when
 // the answer is not knowable. Claude subscriptions renew on the monthly
 // anniversary of signup, which Claude Code records in ~/.claude.json.
 //
-// This reader is uncached; the cache service arrives with the other external
-// readers.
+// This is the uncached read. Reader.Days is what render calls.
 func RenewalDays(home string, now time.Time) *int {
 	if home == "" {
 		return nil
