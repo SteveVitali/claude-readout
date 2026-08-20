@@ -339,7 +339,12 @@ func TestSweepRemovesDeadEntries(t *testing.T) {
 // At most once a day, because the walk is not free and the entries it removes
 // have been dead for a week already.
 func TestSweepRunsAtMostDaily(t *testing.T) {
-	now := time.Unix(1_787_200_000, 0)
+	// Relative to the real clock, not to a fixed instant: the sentinel this
+	// test is about is a real file, and its age is measured against the
+	// filesystem's own timestamps. A frozen "now" drifts away from those by a
+	// day for every day that passes, and the test starts failing on a date
+	// rather than on a change.
+	now := time.Now()
 	dir := t.TempDir()
 	clockAt := func(at time.Time) *cache.Store {
 		return cache.NewDir(dir).WithClock(func() time.Time { return at })
