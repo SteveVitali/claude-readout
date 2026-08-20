@@ -1,4 +1,17 @@
-package doctor
+// Package claudecode is what this program knows about the program that runs
+// it: where Claude Code keeps its settings, what the status line entry in them
+// means, and the one trap §7.1 describes.
+//
+// It is shared because two commands need the same answer from opposite sides.
+// `doctor` reads the file and never writes it; `init` is the one command
+// allowed to write it, and only after backing it up. A second, separate idea
+// of where that file is or what a valid command in it looks like would be a
+// bug waiting for a user with CLAUDE_CONFIG_DIR set.
+//
+// Decoding is as tolerant as the stdin payload's (§16). Every field is
+// optional, an unknown key is ignored, and a wrong-typed one is treated as
+// absent: this is someone else's schema and it will change.
+package claudecode
 
 import (
 	"encoding/json"
@@ -6,25 +19,18 @@ import (
 	"strings"
 )
 
-// settings is what Claude Code was told to run, read from its own
+// Settings is what Claude Code was told to run, read from its own
 // settings.json.
-//
-// This program reads that file and never writes it. Writing it is `init`'s
-// job — a command a user runs to ask for their setup to be changed — and the
-// separation is deliberate: `doctor` is safe to run on someone else's machine
-// because the worst it can do is tell you something.
-//
-// Decoding is as tolerant as the stdin payload's (§16). Every field is
-// optional, an unknown key is ignored, and a wrong-typed one is treated as
-// absent: this is someone else's schema and it will change.
-type settings struct {
+type Settings struct {
 	Path       string
 	Exists     bool
 	Malformed  bool
-	StatusLine statusLine
+	StatusLine StatusLine
 }
 
-type statusLine struct {
+// StatusLine is settings.json's `statusLine` object: the entry that names
+// the command Claude Code executes for every UI event.
+type StatusLine struct {
 	Present         bool
 	Type            string
 	Command         string
@@ -32,9 +38,9 @@ type statusLine struct {
 	RefreshInterval *int
 }
 
-// settingsPath is where Claude Code keeps settings.json: ~/.claude, or
+// SettingsPath is where Claude Code keeps settings.json: ~/.claude, or
 // wherever CLAUDE_CONFIG_DIR moved it to.
-func settingsPath(env func(string) (string, bool), home string) string {
+func SettingsPath(env func(string) (string, bool), home string) string {
 	if dir, ok := env("CLAUDE_CONFIG_DIR"); ok && dir != "" {
 		return filepath.Join(dir, "settings.json")
 	}
@@ -44,8 +50,10 @@ func settingsPath(env func(string) (string, bool), home string) string {
 	return filepath.Join(home, ".claude", "settings.json")
 }
 
-func readSettings(path string, read func(string) ([]byte, error)) settings {
-	s := settings{Path: path}
+// ReadSettings decodes the file, reporting a missing or malformed one rather
+// than failing on it.
+func ReadSettings(path string, read func(string) ([]byte, error)) Settings {
+	s := Settings{Path: path}
 	if path == "" {
 		return s
 	}
@@ -94,7 +102,7 @@ func jsonInt(m map[string]json.RawMessage, key string) *int {
 	return &i
 }
 
-// backslashPath reports a Windows path written with backslashes, which is
+// BackslashPath reports a Windows path written with backslashes, which is
 // §7.1's trap: Claude Code routes the status line command through Git Bash
 // when it is installed, Git Bash consumes an unquoted backslash as an escape,
 // and `C:\Users\me\claude-readout.exe` arrives with its separators eaten and
@@ -105,7 +113,7 @@ func jsonInt(m map[string]json.RawMessage, key string) *int {
 // The test is for a *path* written with backslashes, not for the character:
 // `/Users/me/my\ dir/claude-readout` is a POSIX path escaping a space, which
 // is correct as written and must not be flagged.
-func backslashPath(command string) bool {
+func BackslashPath(command string) bool {
 	if !strings.Contains(command, `\`) {
 		return false
 	}
@@ -124,17 +132,43 @@ func isDriveLetter(r rune) bool {
 	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
 }
 
-// forwardSlashes is the exact fix §7.1 requires the report to print: the same
+// ForwardSlashes is the exact fix §7.1 requires the report to print: the same
 // command with separators Git Bash will not eat.
-func forwardSlashes(command string) string {
+func ForwardSlashes(command string) string {
 	return strings.ReplaceAll(command, `\`, "/")
 }
 
-// namesThisProgram reports whether a status line command runs claude-readout.
+// CommandPath is the program a status line command runs, when it is written as
+// a path rather than as a bare name found on PATH.
+//
+// A quoted first word is one path, not the first space-separated fragment of
+// one: `init` writes `"C:/Program Files/claude-readout.exe" render` when the
+// install directory has a space in it, and reading that as `C:/Program` would
+// turn a correct command into a report that the binary is missing.
+func CommandPath(command string) string {
+	command = strings.TrimSpace(command)
+	var first string
+	if len(command) > 0 && (command[0] == '"' || command[0] == '\'') {
+		quote := command[0]
+		if end := strings.IndexByte(command[1:], quote); end >= 0 {
+			first = command[1 : 1+end]
+		} else {
+			first = command[1:]
+		}
+	} else {
+		first, _, _ = strings.Cut(command, " ")
+	}
+	if strings.ContainsAny(first, `/\`) {
+		return first
+	}
+	return ""
+}
+
+// NamesThisProgram reports whether a status line command runs claude-readout.
 // It is how the report tells "you have not installed this yet" apart from
 // "you have installed it and something is wrong with it" — and it is why
 // doctor never proposes replacing a status line that is somebody else's
 // script working perfectly well.
-func namesThisProgram(command string) bool {
+func NamesThisProgram(command string) bool {
 	return strings.Contains(strings.ToLower(command), "claude-readout")
 }

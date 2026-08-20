@@ -1,0 +1,8 @@
+Install
+  statusLine.command   /opt/bin/claude-readout render             ok
+    via                updated in ~/.claude/settings.json
+    via                backup in ~/.claude/settings.json.bak
+  config               /home/me/.config/claude-readout/config.toml ok
+    via                created by the pin above
+
+0 notes, 0 warnings, 0 errors.

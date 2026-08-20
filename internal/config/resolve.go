@@ -47,12 +47,12 @@ func resolve(f File, source string) (Resolved, Problems) {
 		switch w, err := parseWidth(f.Layout.Width); {
 		case err != nil:
 			ps.add(source, "layout.width", "%v", err)
-		case w.Auto() || (w.Cols >= minWidth && w.Cols <= maxWidth):
+		case w.Auto() || (w.Cols >= MinWidth && w.Cols <= MaxWidth):
 			r.Layout.Width = w
 		default:
 			ps.add(source, "layout.width",
 				"width %d is outside %d..%d; use %q to let detection answer",
-				w.Cols, minWidth, maxWidth, Auto)
+				w.Cols, MinWidth, MaxWidth, Auto)
 		}
 	}
 	if f.Layout.ZoneDivider != nil {
@@ -103,9 +103,14 @@ func resolve(f File, source string) (Resolved, Problems) {
 // smaller pin cannot mean anything. The ceiling is generous rather than
 // meaningful: it exists to catch a typo'd 1200 before it becomes a line of
 // padding.
+//
+// They are exported because `preview --width` is the same axis pinned from a
+// flag instead of from a file, and two opinions about what a legal width is
+// would be one opinion too many.
 const (
-	minWidth = 40
-	maxWidth = 1000
+	MinWidth = 40
+	MaxWidth = 1000
+
 	maxCells = 64
 )
 

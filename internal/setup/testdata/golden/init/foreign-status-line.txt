@@ -1,0 +1,11 @@
+Install
+  statusLine.command   /opt/bin/claude-readout render             error
+    note               Claude Code is already running
+                       "~/.claude/statusline.py". That is not this program, so
+                       it has been left alone. Run `init --force` to replace
+                       it — the current value will be kept in
+                       ~/.claude/settings.json.bak.
+  config               /home/me/.config/claude-readout/config.toml ok
+    via                created by the pin above
+
+1 note, 0 warnings, 1 error.
