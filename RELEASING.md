@@ -21,18 +21,20 @@ These are one-time and none of them is done by the build:
       on `SteveVitali/homebrew-tap` and nothing else. The default `GITHUB_TOKEN`
       cannot write to another repository, so without this the `brews:` step
       fails at the end of an otherwise successful release.
-- [ ] **Set the repository description and topics** (they carry the
-      discoverability that the name deliberately does not):
-
-      > Terminal-aware status line for Claude Code. Detects your font's real
-      > glyph coverage and your terminal's real background, then renders
-      > correctly on both — Nerd Font optional. Context, cost, rate limits, git.
-      > ~2ms, single binary.
-
-      Topics: `claude-code`, `claude-code-statusline`, `statusline`, `cli`,
-      `terminal`, `developer-tools`, `go`
-
+- [ ] **Set the repository description and topics** — the exact text is below.
 - [ ] **Drop the "not tagged yet" note** from the README's Install section.
+
+### Description and topics
+
+The name is deliberately distinctive rather than keyword-rich, so discovery is
+carried by these two fields (SPEC §3). Set them verbatim:
+
+> Terminal-aware status line for Claude Code. Detects your font's real glyph
+> coverage and your terminal's real background, then renders correctly on both
+> — Nerd Font optional. Context, cost, rate limits, git. ~2ms, single binary.
+
+Topics: `claude-code`, `claude-code-statusline`, `statusline`, `cli`,
+`terminal`, `developer-tools`, `go`
 
 ## Release checklist
 
