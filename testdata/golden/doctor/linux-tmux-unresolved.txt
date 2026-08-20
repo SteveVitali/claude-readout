@@ -1,0 +1,58 @@
+Claude Code
+  version              unknown                                    ok
+    note               `claude` is not on this PATH, so its version could not
+                       be read. Nothing in the status line depends on it.
+  settings.json        ~/.claude/settings.json                    ok
+    note               Not present. Claude Code writes it when you configure a
+                       status line.
+  statusLine.command   (not configured)                           error
+    note               Claude Code is not running any status line. Add this to
+                       ~/.claude/settings.json: "statusLine": {"type":
+                       "command", "command": "/opt/bin/claude-readout render"}
+  padding / refresh    (not configured)                           ok
+  payload schema       22 fields known                            ok
+    note               No payload to check against. Pipe one in with
+                       `--payload FILE` (or `-`) to see which fields this
+                       build recognises in what Claude Code actually sends.
+
+Terminal
+  program              unknown             (TERM=screen-256color) ok
+  multiplexer          tmux                           ($TMUX set) warn
+    note               OSC 11 may be swallowed here, or answered by tmux
+                       rather than by the terminal it runs in. Pin [theme]
+                       appearance so the palette does not depend on which.
+  colour depth         256                 (TERM=screen-256color) ok
+  background           dark                                       warn
+    via                default
+    note               No OSC 11 query was attempted in this run.
+    note               Nothing answered: no cached probe, no COLORFGBG and no
+                       terminal configuration this build reads. Dark is a
+                       default, not a measurement — pin [theme] appearance if
+                       it is wrong.
+  width                100 (default)                              warn
+    note               No tty available to measure. Set layout.width if your
+                       window is not ~100 columns.
+
+Font  not resolved
+  resolution           could not be measured                      warn
+    note               The terminal's font could not be resolved, so nothing
+                       was measured and the `unicode` tier is assumed — its
+                       three characters are in effectively every monospace
+                       font. Pin [theme] glyphs if you know the font has more.
+  selected tier        unicode                                    ok
+    via                default
+
+Config
+  file                 ~/.config/claude-readout/config.toml (not present) ok
+    note               Every key has a default, so no file is not a fault — it
+                       is what a fresh install looks like.
+  segments             9 enabled                                  ok
+
+Render
+  cold                 2.1ms                                      ok
+  warm                 0.9ms                                      ok
+  widest output        217 cols at width=auto(100)  -> 10 dropped ok
+    note               Fits in 96 of 96 columns (terminal width 100, less a
+                       4-column safety margin).
+
+11 notes, 4 warnings, 1 error.

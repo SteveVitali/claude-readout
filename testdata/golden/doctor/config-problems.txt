@@ -1,0 +1,74 @@
+Claude Code
+  version              2.1.228                                    ok
+  settings.json        ~/.claude/settings.json                    ok
+  statusLine.command   /opt/bin/claude-readout render             ok
+  padding / refresh    6 / 30s                                    warn
+    note               Claude Code reserves 6 columns around the line but the
+                       fitter only holds back 4, so a full-width line can
+                       wrap. Pin layout.width to your terminal width minus 6.
+  payload schema       7 of 22 fields read  (Claude Code 2.1.228) ok
+    via                sample.json
+    note               Not recognised by this build: agent_mode. Every field
+                       is optional, so nothing failed — but a field Claude
+                       Code renamed would appear here.
+
+Terminal
+  program              unknown              (TERM=xterm-256color) ok
+  colour depth         none                        (NO_COLOR set) ok
+    note               NO_COLOR is set, so colour is off. That is absolute —
+                       not even an explicit theme.color_depth overrides it.
+  background           dark                                       warn
+    via                default
+    note               No OSC 11 query was attempted in this run.
+    note               Nothing answered: no cached probe, no COLORFGBG and no
+                       terminal configuration this build reads. Dark is a
+                       default, not a measurement — pin [theme] appearance if
+                       it is wrong.
+  width                80 (COLUMNS)                               warn
+    note               Resolved for this command, which has an environment and
+                       a terminal. `render` is spawned by Claude Code and may
+                       not get the same answer — often it has neither, and
+                       falls back to 100 columns. Pin layout.width to be sure
+                       the line is fitted to the window you are looking at.
+
+Font  not resolved
+  resolution           could not be measured                      warn
+    note               The terminal's font could not be resolved, so nothing
+                       was measured and the `unicode` tier is assumed — its
+                       three characters are in effectively every monospace
+                       font. Pin [theme] glyphs if you know the font has more.
+  selected tier        unicode                                    ok
+    via                default
+
+Config
+  file                 ~/.config/claude-readout/config.toml       ok
+  segments             2 enabled, 1 custom                        ok
+  custom #1            last run 50ms (budget 50ms)       (0s old) warn
+    via                tmux display-message -p '#S'
+    note               The command was killed at its 50ms timeout, and the
+                       failure is cached like any other result — otherwise it
+                       would cost the full timeout on every render. Raise
+                       [[segment]] timeout_ms, make the command faster, or
+                       remove the row.
+  layout.mystery       not recognised                             warn
+    via                ~/.config/claude-readout/config.toml
+    note               unknown key; ignored (a newer version may understand
+                       it).
+    note               layout.mystery is not recognised by this build, so it
+                       does nothing — and it does not stop the status line
+                       rendering. A newer version may understand it.
+  theme.palette        not honoured                               error
+    via                ~/.config/claude-readout/config.toml
+    note               palette "nord" is not available in this build; one of
+                       "primer".
+    note               Correct or remove theme.palette; until then this build
+                       uses the default.
+
+Render
+  cold                 2.1ms                                      ok
+  warm                 0.9ms                                      ok
+  widest output        13 cols at width=auto(80)  -> 0 dropped    ok
+    note               Fits in 13 of 76 columns (terminal width 80, less a
+                       4-column safety margin).
+
+13 notes, 6 warnings, 1 error.

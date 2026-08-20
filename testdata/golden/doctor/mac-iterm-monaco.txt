@@ -1,0 +1,56 @@
+Claude Code
+  version              2.1.228                                    ok
+  settings.json        ~/.claude/settings.json                    ok
+  statusLine.command   /opt/bin/claude-readout render             ok
+  padding / refresh    1 / 30s                                    ok
+    note               Claude Code reserves 1 column(s) around the line; the
+                       fitter's 4-column safety margin absorbs it.
+  payload schema       22 fields known                            ok
+    note               No payload to check against. Pipe one in with
+                       `--payload FILE` (or `-`) to see which fields this
+                       build recognises in what Claude Code actually sends.
+
+Terminal
+  program              iTerm.app 3.6.5      (TERM=xterm-256color) ok
+  colour depth         truecolor            (COLORTERM=truecolor) ok
+  background           #14191E  luminance 0.10  -> dark           ok
+    via                OSC 11 (cached)
+    note               The terminal answered #14191E to an OSC 11 query.
+                       Cached for 24h, which is how `render` — which has no
+                       terminal to ask — gets it.
+  width                120 (config layout.width)                  ok
+
+Font  Monaco  (/System/Library/Fonts/Monaco.ttf)
+  U+2588 FULL BLOCK        present    ok
+  U+2592 MEDIUM SHADE      present    ok
+  U+2502 BOX VERTICAL      present    ok
+  U+258F..U+2589 eighths   MISSING    -> tier "extended" unavailable
+  U+2591 LIGHT SHADE       MISSING    -> tier "extended" unavailable
+  U+E0A0 powerline branch  MISSING    -> tier "nerdfont" unavailable
+  U+E0B0 powerline cap     MISSING    -> tier "nerdfont" unavailable
+  U+E0B1 powerline thin    MISSING    -> tier "nerdfont" unavailable
+  U+F219 nerd model icon   MISSING    -> tier "nerdfont" unavailable
+  U+F407 nerd PR icon      MISSING    -> tier "nerdfont" unavailable
+  U+25C6 BLACK DIAMOND     present    ok
+  U+00B7 MIDDLE DOT        present    ok
+  U+2026 ELLIPSIS          present    ok
+  U+2212 MINUS SIGN        present    ok
+  U+2192 RIGHTWARDS ARROW  present    ok
+  U+203A RIGHT GUILLEMET   present    ok
+  U+2039 LEFT GUILLEMET    present    ok
+  U+2500 BOX HORIZONTAL    present    ok
+  selected tier        unicode                                    ok
+    via                font measurement (cached)
+
+Config
+  file                 ~/.config/claude-readout/config.toml       ok
+  segments             9 enabled                                  ok
+
+Render
+  cold                 2.1ms                                      ok
+  warm                 0.9ms                                      ok
+  widest output        217 cols at width=120  -> 11 dropped       ok
+    note               Fits in 115 of 116 columns (terminal width 120, less a
+                       4-column safety margin).
+
+4 notes, 0 warnings, 0 errors.
