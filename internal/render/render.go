@@ -32,6 +32,9 @@ type Input struct {
 	// built-in defaults, so a caller that has no config layer — a test, a
 	// benchmark — still renders the reference line rather than a blank one.
 	Config config.Resolved
+	// Commands runs `custom` segments' commands (§8). nil renders them as
+	// nothing, which is what every pure caller wants.
+	Commands segment.Commands
 }
 
 // Line renders the status line. It never returns a string containing a
@@ -42,11 +45,12 @@ func Line(in Input) string {
 		cfg = config.Default()
 	}
 	segs := segment.Build(segment.Sources{
-		Payload: in.Payload,
-		Git:     in.Git,
-		Renewal: in.Renewal,
-		Now:     in.Now,
-		Home:    in.Home,
+		Payload:  in.Payload,
+		Git:      in.Git,
+		Renewal:  in.Renewal,
+		Now:      in.Now,
+		Home:     in.Home,
+		Commands: in.Commands,
 	}, cfg.Style(in.Caps), cfg.Segments)
 	opts := cfg.LayoutOptions()
 	return layout.Join(layout.Fit(segs, layout.Budget(in.Caps.Width, in.Padding), opts), opts)

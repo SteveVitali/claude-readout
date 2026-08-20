@@ -302,10 +302,10 @@ func TestPathMaxWidthControlsCollapse(t *testing.T) {
 	}
 }
 
-// A custom segment is configurable now and runs later: until the cache service
-// and the hard timeout that sandbox it land, it must render nothing rather
-// than shell out unsandboxed on the hot path.
-func TestCustomSegmentRendersNothingYet(t *testing.T) {
+// A custom segment shells out, so the pipeline only runs one when it is given
+// something to run one with. Every pure caller — the corpus, the property
+// sweep, the benchmarks — passes no runner, and gets no segment.
+func TestCustomSegmentIsInertWithoutARunner(t *testing.T) {
 	in := richest(t)
 	in.Caps.Depth = caps.NoColor
 	cfg := config.Default()
@@ -314,6 +314,59 @@ func TestCustomSegmentRendersNothingYet(t *testing.T) {
 	in.Config = cfg
 
 	if got := render.Line(in); got != "" {
-		t.Errorf("a custom segment rendered %q; it must render nothing until it is sandboxed", got)
+		t.Errorf("a custom segment rendered %q with no runner", got)
 	}
+}
+
+// And with one, its output is on the line (§8's escape hatch).
+func TestCustomSegmentRendersItsOutput(t *testing.T) {
+	in := richest(t)
+	in.Caps.Depth = caps.NoColor
+	cfg := config.Default()
+	cfg.Segments = []segment.Spec{{Kind: segment.KindCustom, Zone: segment.ZoneRight,
+		Rank: segment.RankCustom, Command: "tmux display-message -p '#S'", TimeoutMS: 50}}
+	in.Config = cfg
+	in.Commands = staticCommands("session-1")
+
+	if got := render.Line(in); got != "session-1" {
+		t.Errorf("line = %q, want the custom segment's output", got)
+	}
+}
+
+// Never wrap, whatever a command prints. A custom segment is the one piece of
+// the line whose width the program does not control, so the fitter has to
+// hold against output far larger than any terminal.
+func TestWidthInvariantHoldsWithAnOverlongCustomSegment(t *testing.T) {
+	c := loadCorpus(t)
+	states := statePayloads(t, c)
+	cfg := config.Default()
+	cfg.Segments = append(cfg.Segments, segment.Spec{Kind: segment.KindCustom,
+		Zone: segment.ZoneRight, Rank: segment.RankCustom, Command: "x", TimeoutMS: 50})
+	long := staticCommands(strings.Repeat("wide ", 200))
+
+	for _, state := range states {
+		for width := 40; width <= 250; width++ {
+			in := state.input
+			in.Caps.Width = width
+			in.Config = cfg
+			in.Commands = long
+			line := render.Line(in)
+
+			if strings.ContainsAny(line, "\n\r") {
+				t.Fatalf("%s w%d: output contains a line break: %q", state.name, width, line)
+			}
+			budget := layout.Budget(width, in.Padding)
+			if printed := utf8.RuneCountInString(strip(line)); printed > budget {
+				t.Fatalf("%s w%d: printed %d columns, budget %d: %q",
+					state.name, width, printed, budget, line)
+			}
+		}
+	}
+}
+
+// staticCommands is a runner that answers without running anything.
+type staticCommands string
+
+func (s staticCommands) Run(segment.Spec) segment.Result {
+	return segment.Result{Text: string(s)}
 }

@@ -8,37 +8,49 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/SteveVitali/claude-readout/internal/cache"
 	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/claudeconf"
 	"github.com/SteveVitali/claude-readout/internal/config"
 	"github.com/SteveVitali/claude-readout/internal/git"
 	"github.com/SteveVitali/claude-readout/internal/render"
 	"github.com/SteveVitali/claude-readout/internal/schema"
+	"github.com/SteveVitali/claude-readout/internal/segment"
 )
 
 // deps are the parts of the outside world render touches. They are values so
 // that the command can be driven end to end in a test without a clock, a
 // repository or a home directory.
 type deps struct {
-	env        caps.Env
-	home       string
-	now        time.Time
-	getwd      func() (string, error)
-	readGit    func(cwd, repoHint string) git.State
-	renewal    func(home string, now time.Time) *int
+	env      caps.Env
+	home     string
+	now      time.Time
+	getwd    func() (string, error)
+	readGit  func(git.Request) git.State
+	renewal  func(home string, now time.Time) *int
+	commands segment.Commands
+	// sweep tidies the cache. It runs after the line has been written, never
+	// before: housekeeping is not worth a frame of latency.
+	sweep      func()
 	noColor    bool
 	configPath string
 }
 
 func osDeps(g *globals) deps {
 	home, _ := os.UserHomeDir()
+	// One store, shared by every reader that costs more than a render can
+	// afford (§5.1). Each reader names its own TTL, because how long an answer
+	// stays true is a property of the question, not of the cache.
+	store := cache.New(caps.OSEnv, home)
 	return deps{
 		env:        caps.OSEnv,
 		home:       home,
 		now:        time.Now(),
 		getwd:      os.Getwd,
-		readGit:    git.Read,
-		renewal:    claudeconf.RenewalDays,
+		readGit:    git.Reader{Cache: store}.Read,
+		renewal:    claudeconf.Reader{Cache: store}.Days,
+		commands:   segment.Runner{Cache: store},
+		sweep:      func() { store.SweepDaily(cache.DefaultMaxAge) },
 		noColor:    g.noColor,
 		configPath: g.configPath,
 	}
@@ -54,8 +66,15 @@ func newRenderCmd(g *globals) *cobra.Command {
 			"line at all, and the exit status is always zero.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if line := renderLine(cmd.InOrStdin(), osDeps(g)); line != "" {
+			d := osDeps(g)
+			if line := renderLine(cmd.InOrStdin(), d); line != "" {
 				fmt.Fprintln(cmd.OutOrStdout(), line)
+			}
+			// The keys are open-ended — one per session per directory — so
+			// something has to bound the directory. It is done here, with the
+			// line already on the screen.
+			if d.sweep != nil {
+				d.sweep()
 			}
 			return nil
 		},
@@ -113,7 +132,11 @@ func renderLine(stdin io.Reader, d deps) (line string) {
 
 	var state git.State
 	if d.readGit != nil {
-		state = d.readGit(cwd, payload.Workspace.Repo.Name)
+		state = d.readGit(git.Request{
+			Cwd:       cwd,
+			RepoHint:  payload.Workspace.Repo.Name,
+			SessionID: payload.SessionID,
+		})
 	}
 	var renewal *int
 	if d.renewal != nil {
@@ -121,12 +144,13 @@ func renderLine(stdin io.Reader, d deps) (line string) {
 	}
 
 	return render.Line(render.Input{
-		Payload: payload,
-		Git:     state,
-		Renewal: renewal,
-		Now:     float64(d.now.UnixNano()) / 1e9,
-		Home:    d.home,
-		Caps:    detected.Caps,
-		Config:  cfg,
+		Payload:  payload,
+		Git:      state,
+		Renewal:  renewal,
+		Now:      float64(d.now.UnixNano()) / 1e9,
+		Home:     d.home,
+		Caps:     detected.Caps,
+		Config:   cfg,
+		Commands: d.commands,
 	})
 }
