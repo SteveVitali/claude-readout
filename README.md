@@ -333,12 +333,15 @@ That deletes the `statusLine` entry from `~/.claude/settings.json` and leaves
 every other key exactly as it was. It refuses if the status line configured is
 not this program's — pass `--force` if you mean it anyway.
 
-It does **not** put back a status line you had before installing. `init` writes
-`settings.json.bak` before every write, so the backup always holds the file as
-it was immediately before the *most recent* one — after an uninstall, that is
-the installed state, not the state you started in. If the status line you had
-before matters, keep your own copy of `settings.json.bak` right after you first
-run `init`.
+It does **not** put back a status line you had before installing — it removes
+this one and leaves you to restore the other. `settings.json.bak` is written
+**once**, the first time `claude-readout` touches the file, and is never
+overwritten afterwards, so it always holds the configuration you had before
+your first `init`. To put that configuration back:
+
+```bash
+cp ~/.claude/settings.json.bak ~/.claude/settings.json
+```
 
 `--uninstall` deliberately leaves your config file and the cache directory
 alone — remove them too if you want nothing left:
@@ -373,7 +376,7 @@ cross-compile of all six release targets, `shellcheck`, a `p99 < 10 ms` render
 budget gate, and a full release rehearsal that publishes nothing.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the walkthrough (including how to
-add a segment), [docs/SPEC.md](docs/SPEC.md) for the design and why each
+add a segment), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and why each
 decision went the way it did, [docs/CAPABILITIES.md](docs/CAPABILITIES.md) for
 the terminal and font matrix, and [RELEASING.md](RELEASING.md) for the release
 process.

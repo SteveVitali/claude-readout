@@ -7,8 +7,8 @@ appearance: dark
 depth: truecolor
 tier: unicode
 now: 1787200000
-home: /Users/stevenvitali
-git: agent-skills
-renewal: 19
+home: /home/user
+git: demo-project
+renewal: 15
 ---
-\e[1;38;2;240;136;62m◆ Opus 5 1M\e[0m   \e[38;2;125;133;144m~/\e[0m\e[38;2;121;192;255magent-skills\e[0m  │  \e[38;2;125;133;144mctx \e[0m\e[38;2;210;153;34m█████████\e[0m\e[38;2;88;91;90m▒\e[0m\e[38;2;74;84;96m▒▒▒▒\e[0m \e[38;2;227;179;65m 65%\e[0m\n
+\e[1;38;2;240;136;62m◆ Opus 5 1M\e[0m   \e[38;2;125;133;144m~/\e[0m\e[38;2;121;192;255mdemo-project\e[0m  │  \e[38;2;125;133;144mctx \e[0m\e[38;2;210;153;34m█████████\e[0m\e[38;2;88;91;90m▒\e[0m\e[38;2;74;84;96m▒▒▒▒\e[0m \e[38;2;227;179;65m 65%\e[0m\n

@@ -8,8 +8,8 @@ appearance: light
 depth: none
 tier: unicode
 now: 1787200000
-home: /Users/stevenvitali
-git: agent-skills
-renewal: 19
+home: /home/user
+git: demo-project
+renewal: 15
 ---
-◆ Opus 5 1M   ~/agent-skills main  │  ctx ████████████▒▒  88%   $1.24   5h ███████▒  94% →5m   7d █████▒▒▒  66% →5d\n
+◆ Opus 5 1M   ~/demo-project main  │  ctx ████████████▒▒  88%   $1.24   5h ███████▒  94% →5m   7d █████▒▒▒  66% →5d\n

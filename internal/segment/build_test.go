@@ -16,10 +16,10 @@ func f(v float64) *float64 { return &v }
 
 // richSources exercises every segment the builder can produce at once.
 func richSources() Sources {
-	renewal := 19
+	renewal := 15
 	var p schema.Payload
 	p.Model.ID = "claude-opus-5[1m]"
-	p.Workspace.CurrentDir = "/Users/stevenvitali/agent-skills"
+	p.Workspace.CurrentDir = "/home/user/demo-project"
 	p.Effort.Level = "high"
 	p.FastMode = true
 	p.Cost = schema.Cost{TotalCostUSD: 1.2437, TotalLinesAdded: 156, TotalLinesRemoved: 23}
@@ -30,11 +30,11 @@ func richSources() Sources {
 	p.PR = schema.PullRequest{Number: "1234", ReviewState: "approved"}
 	return Sources{
 		Payload: p,
-		Git: git.State{Repo: "agent-skills", Branch: "main", Staged: 2, Unstaged: 5,
+		Git: git.State{Repo: "demo-project", Branch: "main", Staged: 2, Unstaged: 5,
 			Untracked: 1, Conflict: 1, Ahead: 2, Behind: 3},
 		Renewal: &renewal,
 		Now:     1787200000,
-		Home:    "/Users/stevenvitali",
+		Home:    "/home/user",
 	}
 }
 
@@ -133,7 +133,7 @@ func TestBuildFullLine(t *testing.T) {
 	want := []string{
 		"model=◆ Opus 5 1M",
 		"badges=high · fast",
-		"path=~/agent-skills",
+		"path=~/demo-project",
 		"branch=main +2 ~5 ?1 !1",
 		"drift=›2 ‹3",
 		"pr=#1234",
@@ -145,7 +145,7 @@ func TestBuildFullLine(t *testing.T) {
 		"five_hour-r=→2h",
 		"seven_day=7d           41%",
 		"seven_day-r=→3d",
-		"renew=renew 19d",
+		"renew=renew 15d",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("built %d segments, want %d:\n%q", len(got), len(want), got)

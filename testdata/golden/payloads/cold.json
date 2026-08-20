@@ -9,7 +9,7 @@
     "total_lines_added": 0,
     "total_lines_removed": 0
   },
-  "cwd": "/Users/stevenvitali",
+  "cwd": "/home/user",
   "effort": {
     "level": "high"
   },
@@ -31,9 +31,9 @@
   "session_id": "corpus",
   "version": "2.1.228",
   "workspace": {
-    "current_dir": "/Users/stevenvitali",
+    "current_dir": "/home/user",
     "repo": {
-      "name": "agent-skills"
+      "name": "demo-project"
     }
   }
 }

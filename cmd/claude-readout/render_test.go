@@ -37,7 +37,7 @@ func testDeps(env map[string]string) deps {
 			v, ok := full[k]
 			return v, ok
 		},
-		home:    "/Users/stevenvitali",
+		home:    "/home/user",
 		now:     time.Unix(1787200000, 0),
 		getwd:   func() (string, error) { return "/nowhere", nil },
 		readGit: func(git.Request) git.State { return git.State{} },
@@ -47,7 +47,7 @@ func testDeps(env map[string]string) deps {
 
 const nominalPayload = `{
   "model": {"id": "claude-opus-5[1m]", "display_name": "Opus"},
-  "workspace": {"current_dir": "/Users/stevenvitali/agent-skills", "repo": {"name": "agent-skills"}},
+  "workspace": {"current_dir": "/home/user/demo-project", "repo": {"name": "demo-project"}},
   "effort": {"level": "high"},
   "cost": {"total_cost_usd": 1.2437},
   "context_window": {"total_input_tokens": 341200, "context_window_size": 1000000, "used_percentage": 34.1},
@@ -57,7 +57,7 @@ const nominalPayload = `{
 func TestRenderLine(t *testing.T) {
 	got := renderLine(strings.NewReader(nominalPayload),
 		testDeps(map[string]string{"CLAUDE_READOUT_WIDTH": "120", "NO_COLOR": "1"}))
-	want := "◆ Opus 5 1M high   ~/agent-skills  │  ctx ████▒▒▒▒▒▒▒▒▒▒  34%   341k   $1.24   5h █▒▒▒▒▒▒▒  24%"
+	want := "◆ Opus 5 1M high   ~/demo-project  │  ctx ████▒▒▒▒▒▒▒▒▒▒  34%   341k   $1.24   5h █▒▒▒▒▒▒▒  24%"
 	if got != want {
 		t.Errorf("renderLine =\n %q\nwant\n %q", got, want)
 	}
@@ -152,7 +152,7 @@ func TestRenderLineDepthLadder(t *testing.T) {
 					v, ok := tc.env[k]
 					return v, ok
 				},
-				home:    "/Users/stevenvitali",
+				home:    "/home/user",
 				now:     time.Unix(1787200000, 0),
 				getwd:   func() (string, error) { return "/nowhere", nil },
 				readGit: func(git.Request) git.State { return git.State{} },
@@ -307,7 +307,7 @@ func TestRenderLineGlyphTierLadder(t *testing.T) {
 	}{
 		{
 			name: "the default tier is the reference's",
-			want: "◆ Opus 5 1M high   ~/agent-skills  │  ctx ████▒▒▒▒▒▒▒▒▒▒  34%",
+			want: "◆ Opus 5 1M high   ~/demo-project  │  ctx ████▒▒▒▒▒▒▒▒▒▒  34%",
 		},
 		{
 			name: "CLAUDE_READOUT_GLYPHS pins it",
@@ -315,12 +315,12 @@ func TestRenderLineGlyphTierLadder(t *testing.T) {
 			// Note the boundary cell: with colour off, `ascii` still shows the
 			// three meter states as three characters where `unicode` shows two
 			// (§13.2 — the tier is a complete experience, not a punishment).
-			want: "* Opus 5 1M high   ~/agent-skills  |  ctx ####=---------  34%",
+			want: "* Opus 5 1M high   ~/demo-project  |  ctx ####=---------  34%",
 		},
 		{
 			name: "an unknown value is ignored rather than rejected",
 			env:  map[string]string{caps.EnvGlyphs: "wingdings"},
-			want: "◆ Opus 5 1M high   ~/agent-skills  │  ctx ████▒▒▒▒▒▒▒▒▒▒  34%",
+			want: "◆ Opus 5 1M high   ~/demo-project  │  ctx ████▒▒▒▒▒▒▒▒▒▒  34%",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -35,14 +35,14 @@ func TestModelName(t *testing.T) {
 }
 
 func TestShortPath(t *testing.T) {
-	const home = "/Users/stevenvitali"
+	const home = "/home/user"
 	for _, tc := range []struct {
 		cwd  string
 		want string
 	}{
 		{home, "~"},
-		{home + "/agent-skills", "~/agent-skills"},
-		{home + "/Desktop/episteme/CascadeProjects/windsurf-project", "~/…/windsurf-project"},
+		{home + "/demo-project", "~/demo-project"},
+		{home + "/projects/acme-corp/services/web-console", "~/…/web-console"},
 		{"/usr", "/usr"},
 		{"/usr/local", "/usr/local"},
 		{"/very/long/absolute/path/that/exceeds/the/budget/leaf", "/very/…/leaf"},

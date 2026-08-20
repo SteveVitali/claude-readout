@@ -34,11 +34,12 @@ window. `claude-readout` measures all three and says so. The CLI is
 4. **`init --uninstall` removes the entry; it does not restore a predecessor.**
    It deletes `statusLine` from `~/.claude/settings.json` — after backing the
    file up, and only if the configured status line is this program's (`--force`
-   overrides). `settings.json.bak` holds the file as it was before the most
-   recent write, so after an uninstall it holds the *installed* state. If the
-   user had another status line before installing, tell them to keep a copy of
-   the backup right after their first `init`. Uninstall deliberately leaves the
-   config file and the cache directory in place.
+   overrides). `settings.json.bak` is written **once**, the first time this
+   program touches the file, so it always holds the configuration from before
+   the first `init` — an uninstall does not overwrite it. Uninstall does not
+   put the previous status line back; it removes this one and leaves the
+   backup for the user to restore from. It deliberately leaves the config file
+   and the cache directory in place.
 
 ## Command reference
 
@@ -115,6 +116,6 @@ cache TTL, and is the supported extension point.
 ## More
 
 `README.md` for the user-facing overview, `docs/CAPABILITIES.md` for the
-terminal and font matrix, `docs/SPEC.md` for the design and the reasoning.
+terminal and font matrix, `docs/ARCHITECTURE.md` for the design and the reasoning.
 
 Community project. Not affiliated with or endorsed by Anthropic.

@@ -21,25 +21,26 @@ import (
 //   - The prototype shells out to git and reads ~/.claude.json. Neither is
 //     reproducible, so the corpus records what those readers returned and the
 //     harness replays it. Payloads carry no git state of their own.
-const corpusHome = "/Users/stevenvitali"
+const corpusHome = "/home/user"
 
-// corpusRenewal is what ~/.claude.json yielded when the corpus was captured.
-// 32 of the 112 cases render "renew 19d"; missing this stub fails all of them.
-const corpusRenewal = 19
+// corpusRenewal is what the synthetic ~/.claude.json yielded when the corpus
+// was captured. 32 of the 112 cases render "renew 15d"; missing this stub
+// fails all of them.
+const corpusRenewal = 15
 
 // gitFixtures are the git states the corpus implies, by name. Only one
 // directory in the corpus is a repository.
 var gitFixtures = map[string]git.State{
 	"none":         {},
-	"agent-skills": {Repo: "agent-skills", Branch: "main"},
+	"demo-project": {Repo: "demo-project", Branch: "main"},
 }
 
-// gitFixtureFor names the fixture for a working directory. The corpus's
-// agent-skills checkout is clean; every other path — the home directory, an
-// unrelated project, an absent cwd — is not a repository at all.
+// gitFixtureFor names the fixture for a working directory. The corpus's demo-project
+// checkout is clean; every other path — the home directory, an unrelated
+// project, an absent cwd — is not a repository at all.
 func gitFixtureFor(cwd string) string {
-	if cwd == corpusHome+"/agent-skills" {
-		return "agent-skills"
+	if cwd == corpusHome+"/demo-project" {
+		return "demo-project"
 	}
 	return "none"
 }
