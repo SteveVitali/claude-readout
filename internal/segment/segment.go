@@ -5,12 +5,11 @@
 package segment
 
 import (
-	"unicode/utf8"
-
 	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/git"
 	"github.com/SteveVitali/claude-readout/internal/paint"
 	"github.com/SteveVitali/claude-readout/internal/schema"
+	"github.com/SteveVitali/claude-readout/internal/textwidth"
 	"github.com/SteveVitali/claude-readout/internal/theme"
 )
 
@@ -54,9 +53,11 @@ type Seg struct {
 	Dep   string
 }
 
-// Cost is the printed width of the segment, counted in runes. Not bytes: the
-// glyphs here are three bytes each and the budget is columns.
-func (s Seg) Cost() int { return utf8.RuneCountInString(s.Plain) }
+// Cost is the printed width of the segment, counted in the columns a terminal
+// advances. Not bytes — the glyphs here are three bytes each — and not runes
+// either: a CJK directory name or an emoji in a branch is one rune and two
+// columns, and a budget filled by rune count would run past the edge (§5.1).
+func (s Seg) Cost() int { return textwidth.Of(s.Plain) }
 
 // Sources is everything outside the process that a line is built from. The
 // clock and the home directory are inputs rather than ambient reads: reset

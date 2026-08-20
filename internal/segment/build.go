@@ -83,7 +83,29 @@ func Build(s Sources, st Style, specs []Spec) []Seg {
 		}
 		segs = append(segs, b(s, st, spec)...)
 	}
+
+	// Zones are contiguous, whatever order the list was written in. §13 rule 6
+	// puts exactly one divider between identity and numbers, and a config that
+	// interleaves — L, R, L, R — would otherwise draw one at every crossing and
+	// turn the line's structure into a list of fences. Sorting is stable, so
+	// the order within each zone is still the order the user wrote.
+	//
+	// The built-in presets are all written grouped already, so this changes
+	// nothing about the shipped line; it makes the rule true for a config
+	// nobody has written yet.
+	sort.SliceStable(segs, func(i, j int) bool {
+		return zoneRank(segs[i].Zone) < zoneRank(segs[j].Zone)
+	})
 	return segs
+}
+
+// zoneRank orders the zones along the line. An unrecognised zone sorts with the
+// left, which is where a segment whose zone was never set already goes.
+func zoneRank(zone string) int {
+	if zone == ZoneRight {
+		return 1
+	}
+	return 0
 }
 
 // rankOf is the effective rank of a secondary detail: never lower-priority

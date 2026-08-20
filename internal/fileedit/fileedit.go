@@ -39,11 +39,31 @@ const BackupSuffix = ".bak"
 
 // Backup keeps the file the user had, under a name that says what it is.
 //
+// It writes at most once. A second call leaves the existing copy alone, which
+// is the whole point: install and uninstall share one write path, so an
+// unconditional copy meant uninstall overwrote the pre-install backup with the
+// installed state and the file the user actually had became unrecoverable.
+// The copy worth keeping is the one from before this program touched anything.
+//
 // The contents are passed in rather than re-read, because the caller has
 // already read them and a file that changed in between is a file whose backup
 // would not match what the edit was computed from.
 func Backup(path, contents string) error {
-	return Atomic(path+BackupSuffix, contents)
+	bak := path + BackupSuffix
+	switch _, err := os.Stat(bak); {
+	case err == nil:
+		return nil // already holds the pre-install copy
+	case !os.IsNotExist(err):
+		return err
+	}
+	return Atomic(bak, contents)
+}
+
+// BackupExists reports whether a kept copy is already on disk, so a caller can
+// say "kept" rather than "written" without racing the write itself.
+func BackupExists(path string) bool {
+	_, err := os.Stat(path + BackupSuffix)
+	return err == nil
 }
 
 // Atomic writes via a temporary file beside the target and a rename, so an

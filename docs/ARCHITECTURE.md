@@ -1,16 +1,14 @@
-# claude-readout — design and implementation specification
+# claude-readout — architecture
 
-**Status:** built, and trimmed to what ships in v0.1.0. This is the design
-document and the reasoning behind each decision; where the implementation
-deviates from the original proposal the deviation is recorded inline rather
-than edited away. Anything scoped to a later version is marked **v0.2** and is
-not in the binary.
+How the program is built and why it is built that way: the render pipeline, the
+capability ladders it uses to work out what your terminal can actually do, the
+width fitter, and the design laws the output obeys.
 
-**Companions:** [`../README.md`](../README.md) for the user-facing overview,
-[`CAPABILITIES.md`](CAPABILITIES.md) for the terminal and font matrix, and
-[`../CONTRIBUTING.md`](../CONTRIBUTING.md) for the code walkthrough.
-
----
+> **On the numbering.** Sections keep the numbers they had in the original
+> design specification, so the `§6.1`-style references scattered through the
+> code comments still resolve. The gap between §1 and §4 is deliberate: the
+> sections that discussed positioning, naming and launch planning were project
+> planning rather than architecture, and are not part of this document.
 
 ## 1. What this is
 
@@ -24,95 +22,6 @@ actually running in**, and can prove it.
 Claude Code hands a JSON blob on stdin to any command named in
 `statusLine.command` and prints whatever comes back. That is the entire
 contract. Everything interesting is in what you do with 100 columns.
-
-## 2. Why another one — the honest version
-
-There are at least ten of these. `ccstatusline` is at ~12.4k stars;
-`CCometixLine`, `claude-powerline`, `claudia-statusline`, `cc-statusline` and
-several more sit behind it. Writing an eleventh status line because the tenth
-had colours you didn't like is not a project.
-
-The wedge came out of actually debugging one on a real machine, and it is
-narrow and real:
-
-> **Every status line in this space assumes a dark terminal and a Nerd Font.
-> When either assumption is wrong, they render broken — and the user cannot
-> tell why.**
-
-Two concrete, measured failures from that debugging session:
-
-**Font.** The machine's terminal is set to Monaco. Parsing Monaco's `cmap`
-table shows its entire useful symbol coverage is:
-
-```
-blocks:  █ ▒        arrows:  → ↓        geometric:  ◆ ◊        box:  ─ │ ┌┐└┘├┤┬┴┼
-```
-
-No `░`. None of the eighth-blocks `▏▎▍▌▋▊▉`. No `↑`, `●`, `✓`, `✗`, no
-Powerline. Every one of those falls back to a *substituted typeface at a
-different advance width*, so a progress bar built from `█` + `░` is drawn from
-two different fonts and comes out visibly jagged. Tools that use those glyphs
-are broken on this machine and give no indication of it.
-
-**Background.** iTerm2 profiles carry both a `Background Color` and a
-`Background Color (Dark)`. With macOS in Dark mode the second is what is on
-screen. A detector that reads the obvious key returns `light` for a terminal
-whose real background is `#14191E` — and then paints near-black text and a
-light-grey slab onto near-black. Meanwhile `COLORFGBG=15;0`, published by the
-terminal at runtime, was correct the whole time.
-
-So: **runtime signals outrank configuration files, and glyph availability is a
-property you must measure rather than assume.** No tool in this space does
-either. That is the product.
-
-Secondary, but not nothing: measured on the same machine, bash noop is **1 ms**,
-Python interpreter plus imports is **21 ms**, the working Python prototype is
-**24 ms** end to end. The dominant competitor is Node-based, which pays
-~100–200 ms of runtime startup on a program that runs on every render. A Go
-binary lands at **~2–3 ms**.
-
-### Positioning
-
-> *The status line that looks right in your terminal — including the one
-> without a Nerd Font, and the one on a light background.*
-
-Three claims, in priority order:
-
-1. **`doctor` tells you what your terminal can actually do.** Glyph coverage
-   from the real font file, background from the real terminal, colour depth
-   from the real environment.
-2. **Degrades honestly.** Four glyph tiers, three colour depths, a light and a
-   dark palette. Picks automatically, and shows you the choice.
-3. **Instant.** Single static binary, no runtime.
-
-## 3. Name
-
-**`claude-readout`.** Binary `claude-readout`; `brew install SteveVitali/tap/claude-readout`.
-
-Checked and free on GitHub (exact-name search, any owner) and on the npm
-registry. Rejected alternatives:
-
-| Candidate | Verdict |
-|---|---|
-| `claude-hud` | **Blocked** — `jarrodwatts/claude-hud`, 27.5k stars |
-| `claude-statusbar` | Occupied ×5 |
-| `claude-vitals` | Occupied ×4; `vitals` also in Homebrew core |
-| `claude-gauge` | Occupied ×2; `gauge` in Homebrew core |
-| `claude-stats-bar` | Free, but generic, and hyphen-heavy to type |
-| `claude-lucid` | Free, but says nothing about what it does |
-
-"Readout" is the instrument-panel word, which is exactly the design language
-(meters, gauges, thresholds). It is distinctive enough to be searchable, which
-"statusline" categorically is not. Keyword discovery is carried by the repo
-**description** and **topics**, not the name:
-
-> `Terminal-aware status line for Claude Code. Detects your font's real glyph
-> coverage and your terminal's real background, then renders correctly on both
-> — Nerd Font optional. Context, cost, rate limits, git. ~2ms, single binary.`
->
-> Topics: `claude-code`, `claude-code-statusline`, `statusline`, `cli`,
-> `terminal`, `developer-tools`, `go`
-
 ## 4. Language and runtime
 
 **Go.** Decided with the user.
@@ -136,7 +45,6 @@ segments (§8).
 Toolchain: Go 1.23+. Dependencies kept to `bubbletea`+`lipgloss` (configurator
 only, behind a build tag so `render` stays dependency-light), `pelletier/go-toml/v2`,
 and `spf13/cobra`. Nothing else. No network access at runtime, ever.
-
 ## 5. Architecture
 
 ### 5.1 Process model
@@ -196,13 +104,14 @@ internal/doctor/           diagnosis and remediation advice
 internal/setup/            what `init` does
 internal/preview/          what `preview` draws
 internal/sample/           the built-in sample sessions
+internal/textwidth/        printed width in columns, not runes — what the fitter counts
 internal/render/           the composed pipeline + the golden corpus
 internal/corpus/           the frozen 112-case oracle, as data
 internal/distcheck/        tests that keep the release artefacts agreeing
 internal/docscheck/        tests that keep the docs agreeing with the program
+internal/e2e/              the whole install lifecycle, driven as a subprocess
 internal/configure/        v0.2 — bubbletea TUI (build tag `tui`); not shipped
 ```
-
 ## 6. Capability detection — the core of the product
 
 Four independent axes. Each has a probe ladder, a cached result, and an explicit
@@ -284,7 +193,6 @@ Detection:
 
 `doctor` reports which rung answered, because a wrong width is the difference
 between an elegant line and a wrapped one.
-
 ## 7. Cross-platform matrix
 
 ### 7.1 Operating systems
@@ -324,7 +232,6 @@ by the multiplexer rather than the host terminal. Detection is attempted with a
 config. `doctor` says explicitly when it is inside a multiplexer and recommends
 pinning `appearance` in config. **Honest degradation, loudly reported**, is the
 contract — not a guess presented as a fact.
-
 ## 8. Configuration
 
 TOML at `${XDG_CONFIG_HOME:-~/.config}/claude-readout/config.toml`.
@@ -445,7 +352,6 @@ the table above.
 `custom` segments are the hackability contract that replaces "edit the script".
 They are sandboxed by timeout and cache, and `doctor` reports any that exceed
 their budget.
-
 ## 9. CLI surface
 
 | Command | Purpose |
@@ -469,7 +375,6 @@ output worth serialising. `--verbose` is implemented by no command: every
 command that had a case for it prints its evidence unconditionally instead,
 which is §10's design rule applied to the whole CLI. Adding either later is
 additive.
-
 ## 10. `doctor` — the feature that earns the repo
 
 The single highest-leverage thing here, because it addresses the failure every
@@ -521,7 +426,6 @@ Render
 Design rules: name the *evidence* and the *consequence*, never just a verdict.
 `--json` for CI. `--fix` applies the safe remediations. Every warning names the
 config key that silences it.
-
 ## 11. Repository layout
 
 Mirrors `claude-hibernate` so the two read as one body of work, with the
@@ -534,8 +438,8 @@ CHANGELOG.md           keep-a-changelog
 CONTRIBUTING.md        build, test, add-a-segment walkthrough
 RELEASING.md           GoReleaser flow (§12.2)
 SKILL.md               Claude Code Agent Skill — as claude-hibernate ships
-docs/SPEC.md           this document, trimmed to shipped behaviour
-docs/CAPABILITIES.md   the terminal/font matrix — the citable artefact (§14)
+docs/ARCHITECTURE.md   this document
+docs/CAPABILITIES.md   the terminal/font matrix — the citable artefact
 docs/demo.tape         VHS script
 docs/demo.gif
 scripts/demo-env.sh    the throwaway HOME the tape records against
@@ -550,7 +454,6 @@ cmd/ internal/         §5.3
 testdata/golden/       §12.1
 reference/             the Python prototype and the frozen corpus it produced
 ```
-
 ## 12. Testing and release
 
 ### 12.1 Testing
@@ -623,7 +526,6 @@ v3, because casks are macOS-only in practice (this ships Linux binaries), casks
 quarantine unsigned binaries, and the tap's layout is `Formula/`. And the
 release workflow needs a `HOMEBREW_TAP_TOKEN` secret with `contents: write` on
 the tap — the default `GITHUB_TOKEN` cannot write to another repository.
-
 ## 13. UI/UX design system
 
 The rules the prototype arrived at, stated as law.
@@ -690,70 +592,3 @@ the status line — same palette, same glyph tier, same `repo/branch` grammar �
 so the terminal reads as one surface whether or not Claude is running. Already prototyped. It reuses the
 cached capability detection rather than duplicating it, which is the payoff of
 making detection a shared, cached service.
-
-## 14. Adoption plan
-
-Each item tied to a barrier rather than a wish.
-
-| Barrier | Answer |
-|---|---|
-| "It looks broken and I don't know why" | `doctor` (§10) — the wedge |
-| "Configuring it is a chore" | **v0.2:** `configure` TUI with live preview. p10k's `configure` and ccstatusline's editor are the single most-praised feature in each; this is table stakes, not innovation. v0.1 answers it with `config edit` writing a fully-commented file in which every line is already the default, plus `config validate` and `config dump` |
-| "I have to restart Claude to see a change" | `preview --all-themes --width N` |
-| "I don't have a Nerd Font" | `unicode` tier is the *default* and is genuinely good |
-| "My terminal is light" | first-class light palette, contrast-verified |
-| "Another slow wrapper" | ~2–3 ms, and a p99 < 10 ms budget gated in CI. `doctor` prints the cold and warm cost on the user's own machine, which is more persuasive than a benchmark against someone else's |
-| "Will it break my setup?" | `init` backs up `settings.json`; `--dry-run`; clean uninstall |
-| Discoverability against 10 rivals | distinctive name + keyword-rich description/topics; `docs/CAPABILITIES.md` as a genuinely citable artefact — the terminal/font compatibility matrix is useful to people who never install the tool, and that is what earns links |
-| Trust | MIT; no telemetry, no network at runtime, stated plainly in the README; explicit list of every file read |
-
-**Launch sequence:** ship `render` + `doctor` + `init` + `preview` at v0.1 and
-get it correct. `configure` at v0.2. Only then post — to r/ClaudeAI, HN Show HN,
-and the `claude-code-status-line` GitHub topic — leading with the *font and
-background diagnosis*, not with "I made a status line". The diagnosis is the
-story; the status line is the artefact.
-
-**Trademark hygiene:** "Claude" is Anthropic's. The README carries an explicit
-"community project, not affiliated with or endorsed by Anthropic" line, as
-`claude-hibernate` should too.
-
-## 15. Milestones
-
-| | Scope | Exit criterion | Status |
-|---|---|---|---|
-| **M0** | Port the prototype to Go: schema, segments, fitter, painter, two palettes, `render` | Byte-identical to the Python reference on golden fixtures; p99 < 10 ms | **done** — 112/112 byte-identical on three OSes |
-| **M1** | `caps` — `cmap` parser, OSC 11, `COLORFGBG`, colour depth, glyph tiers | F1 + F2 regression tests green on all three OSes | **done** |
-| **M2** | `doctor`, `init`, `preview`, TOML config | `doctor` reproduces §10 on the author's machine | **done** |
-| **M3** | GoReleaser, tap, Scoop, winget, `install.sh`, CI matrix | `brew install SteveVitali/tap/claude-readout` works clean | **built and rehearsed**; the live install needs a real tag and a public repo, both of which are deliberate human decisions rather than build steps |
-| **M4** | README, `docs/CAPABILITIES.md`, VHS demo, `SKILL.md` | v0.1.0 tagged | **docs done**; the tag is the same human decision as M3 |
-| **M5** | `configure` TUI, extra palettes, `cvd`, `prompt` | v0.2.0 | not started |
-
-## 16. Risks
-
-| Risk | Severity | Mitigation |
-|---|---|---|
-| OSC 11 unavailable to `render` (no tty) | **high** — it is the best signal | Probe in `init`/`doctor` and cache; ladder degrades to `COLORFGBG` → config → dark |
-| Font resolution fails on Linux/Windows | medium | Default `unicode` tier needs only `█ ▒ │`, present essentially everywhere; `doctor` says it could not resolve |
-| tmux swallows OSC 11 | medium | 250 ms timeout, fall through, and tell the user to pin `appearance` |
-| Claude Code changes the stdin schema | medium | Tolerant decoding, every field optional; schema version logged by `doctor` |
-| A 12.4k-star incumbent | **high** | Do not compete on features. Compete on the one thing it does not do, and lead with the diagnosis |
-| Go deviates from house style | low | Justified in §4; `install.sh` and the tap keep the user-facing install identical |
-| Scope creep into a plugin system | medium | `custom` segments are the extension point. No plugin ABI before v1.0 |
-
----
-
-## Appendix A — measurements from this session
-
-| Measurement | Value | Method |
-|---|---|---|
-| Monaco symbol coverage | `█ ▒` · `→ ↓` · `◆ ◊` · `─ │ ┌┐└┘├┤┬┴┼` | direct `cmap` parse of `/System/Library/Fonts/Monaco.ttf` |
-| Real terminal background | `#14191E` (lum 0.097) | iTerm `Background Color (Dark)` + `AppleInterfaceStyle=Dark`, confirmed by user |
-| Misleading config value | `Background Color` = `#F9F9F9` | the key a naive detector reads |
-| Correct runtime signal | `COLORFGBG=15;0` → dark | environment |
-| bash noop | 1 ms | 20 runs |
-| python3 + imports | 21 ms | 20 runs |
-| Python prototype, warm | 24 ms | 20 runs |
-| Prototype logic alone | ~3 ms | difference |
-| Width-invariant sweep | 604 renders, 0 overflow, 0 wraps | widths 50–200 × 4 states |
-| Track contrast, rendered | 1.45:1 vs `#14191E` | U+2592 at 50 % coverage |
-| Fill vs track separation | 3.64–4.84:1 | all three heat levels |

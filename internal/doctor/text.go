@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/SteveVitali/claude-readout/internal/textwidth"
 )
 
 // §10's report is a fixed set of columns, and they are load-bearing rather
@@ -161,7 +162,26 @@ func padCell(s string, cols int) string {
 
 // width is printed width, counted in runes rather than bytes: the glyphs in
 // this report are three bytes each and the columns are columns (§13.1).
-func width(s string) int { return utf8.RuneCountInString(s) }
+func width(s string) int { return textwidth.Of(s) }
+
+// cacheNote is the consequence of §6.1 rung 2 and §6.3 being split across two
+// processes. `doctor` and `init` have a terminal and can measure; `render` has
+// none and reads what they left. The name it reads under is derived from
+// TERM_PROGRAM and TERM — in *its* environment, which Claude Code supplies,
+// not in this command's. Normally they are the same environment and this is
+// invisible. When they are not, the lookup misses, the ladder falls through to
+// the rungs below, and nothing says so: the line is simply plainer than the
+// report promised.
+//
+// So the report names the key. It is the evidence behind "cached", and it is
+// what makes a miss diagnosable instead of mysterious (§10).
+func cacheNote(key, pin string) string {
+	return fmt.Sprintf("Filed under %q — a name built from TERM_PROGRAM and TERM. "+
+		"`render` looks it up in the environment Claude Code gives it, so a different "+
+		"terminal (or one that reports itself differently) is a different key and falls "+
+		"through to the rungs below rather than failing. Pin %s to skip the lookup.",
+		key, pin)
+}
 
 // String is §10's last line. The counts are plural-aware because a report that
 // says "1 warnings" reads as a program that was not finished.

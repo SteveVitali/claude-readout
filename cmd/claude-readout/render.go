@@ -10,6 +10,7 @@ import (
 
 	"github.com/SteveVitali/claude-readout/internal/cache"
 	"github.com/SteveVitali/claude-readout/internal/caps"
+	"github.com/SteveVitali/claude-readout/internal/claudecode"
 	"github.com/SteveVitali/claude-readout/internal/claudeconf"
 	"github.com/SteveVitali/claude-readout/internal/config"
 	"github.com/SteveVitali/claude-readout/internal/git"
@@ -32,6 +33,10 @@ type deps struct {
 	// capsCache is the store the background probe's answer was written to
 	// (§6.1 rung 2). render can only read it: it has no tty to probe with.
 	capsCache caps.Store
+	// padding is the host's statusLine.padding: columns Claude Code keeps for
+	// itself around the line, which come out of the budget before the fitter
+	// sees it (§6.4 rung 5). nil means nobody is padding anything.
+	padding func() int
 	// sweep tidies the cache. It runs after the line has been written, never
 	// before: housekeeping is not worth a frame of latency.
 	sweep      func()
@@ -54,6 +59,7 @@ func osDeps(g *globals) deps {
 		renewal:    claudeconf.Reader{Cache: store}.Days,
 		commands:   segment.Runner{Cache: store},
 		capsCache:  store,
+		padding:    func() int { return hostPadding(caps.OSEnv, home) },
 		sweep:      func() { store.SweepDaily(cache.DefaultMaxAge) },
 		noColor:    g.noColor,
 		configPath: g.configPath,
@@ -153,6 +159,14 @@ func renderLine(stdin io.Reader, d deps) (line string) {
 		renewal = d.renewal(d.home, d.now)
 	}
 
+	// What the host keeps for itself is not ours to fill. Read late and
+	// cheaply — one small JSON file — because a wrong answer here is a wrapped
+	// line, which is the one failure the fitter exists to prevent.
+	padding := 0
+	if d.padding != nil {
+		padding = d.padding()
+	}
+
 	return render.Line(render.Input{
 		Payload:  payload,
 		Git:      state,
@@ -160,7 +174,23 @@ func renderLine(stdin io.Reader, d deps) (line string) {
 		Now:      float64(d.now.UnixNano()) / 1e9,
 		Home:     d.home,
 		Caps:     detected.Caps,
+		Padding:  padding,
 		Config:   cfg,
 		Commands: d.commands,
 	})
+}
+
+// hostPadding is `statusLine.padding` from Claude Code's settings, which §6.4
+// subtracts from the width before the safety margin. Absent means zero: the
+// host reserves nothing unless it was asked to.
+//
+// Anything that goes wrong reading it — no file, no permission, JSON that is
+// not what it was — is zero as well. Padding is the host's claim on the line;
+// failing to read the claim is not a reason to render nothing.
+func hostPadding(env caps.Env, home string) int {
+	set := claudecode.ReadSettings(claudecode.SettingsPath(env, home), os.ReadFile)
+	if set.StatusLine.Padding == nil || *set.StatusLine.Padding < 0 {
+		return 0
+	}
+	return *set.StatusLine.Padding
 }

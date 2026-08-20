@@ -130,6 +130,17 @@ func (d Deps) statusLineCommand(set claudecode.Settings) Finding {
 	return f
 }
 
+// paddingOf is the host's claim on the line, as render reads it: absent, or
+// negative, is none (§6.4 rung 5). The Render section subtracts it from the
+// same width render does, so the budget this report prints is the budget the
+// status line is actually fitted to.
+func paddingOf(set claudecode.Settings) int {
+	if set.StatusLine.Padding == nil || *set.StatusLine.Padding < 0 {
+		return 0
+	}
+	return *set.StatusLine.Padding
+}
+
 // paddingAndRefresh reports the two numbers Claude Code applies around the
 // line, because both change what "fits" means.
 func (d Deps) paddingAndRefresh(set claudecode.Settings) Finding {
@@ -137,28 +148,20 @@ func (d Deps) paddingAndRefresh(set claudecode.Settings) Finding {
 	if !set.StatusLine.Present {
 		return f.withValue("(not configured)")
 	}
-	padding, refresh := 0, "default"
-	if set.StatusLine.Padding != nil {
-		padding = *set.StatusLine.Padding
-	}
+	padding, refresh := paddingOf(set), "default"
 	if set.StatusLine.RefreshInterval != nil {
 		refresh = fmt.Sprintf("%ds", *set.StatusLine.RefreshInterval)
 	}
 	f = f.withValue("%d / %s", padding, refresh)
 
-	// The fitter holds back a fixed safety margin (§6.4), which is what
-	// absorbs the host's padding. Saying so is worth one note, because the
-	// arithmetic is otherwise invisible and someone who sets padding to 6
-	// deserves to be told before their line wraps rather than after.
-	if padding >= safetyMargin {
-		return f.warn("layout.width",
-			"Claude Code reserves %d columns around the line but the fitter only holds "+
-				"back %d, so a full-width line can wrap. Pin layout.width to your terminal "+
-				"width minus %d.", padding, safetyMargin, padding)
-	}
+	// render subtracts this from the width before the fitter's own safety
+	// margin (§6.4 rung 5), so the columns are accounted for. Saying so is
+	// worth one note: the arithmetic is otherwise invisible, and someone who
+	// sets padding to 6 and sees a shorter line deserves to know why.
 	if padding > 0 {
-		return f.note("Claude Code reserves %d column(s) around the line; the fitter's "+
-			"%d-column safety margin absorbs it.", padding, safetyMargin)
+		return f.note("Claude Code reserves %d column(s) around the line; render "+
+			"subtracts them, and the fitter's %d-column safety margin, from the width.",
+			padding, safetyMargin)
 	}
 	return f
 }

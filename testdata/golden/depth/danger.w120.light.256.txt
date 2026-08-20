@@ -10,6 +10,6 @@ tier: unicode
 now: 1787200000
 home: /home/user
 git: demo-project
-renewal: 19
+renewal: 15
 ---
 \e[1;38;5;130m◆ Opus 5 1M\e[0m   \e[38;5;243m~/\e[0m\e[38;5;25mdemo-project\e[0m \e[38;5;25mmain\e[0m  │  \e[38;5;243mctx \e[0m\e[38;5;160m████████████\e[0m\e[38;5;138m▒\e[0m\e[38;5;248m▒\e[0m \e[38;5;124m 88%\e[0m   \e[38;5;59m$1.24\e[0m   \e[38;5;243m5h \e[0m\e[38;5;160m███████\e[0m\e[38;5;131m▒\e[0m\e[38;5;248m\e[0m \e[38;5;124m 94%\e[0m \e[38;5;243m→5m\e[0m   \e[38;5;243m7d \e[0m\e[38;5;136m█████\e[0m\e[38;5;246m▒\e[0m\e[38;5;248m▒▒\e[0m \e[38;5;94m 66%\e[0m \e[38;5;243m→5d\e[0m\n

@@ -158,7 +158,7 @@ func Diagnose(d Deps) Report {
 		d.terminal(detected, probe, w),
 		d.font(font, detected),
 		d.configuration(cfg, cfgReport),
-		d.render(cfg, detected, payload),
+		d.render(cfg, detected, payload, paddingOf(set)),
 	}}
 	r.Summarise()
 	return r

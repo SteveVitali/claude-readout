@@ -225,8 +225,22 @@ func writeGoldenFiles(t *testing.T) {
 	t.Helper()
 	c := loadCorpus(t)
 
-	if err := os.RemoveAll(goldenDir); err != nil {
-		t.Fatalf("clean %s: %v", goldenDir, err)
+	// Clean only what this writer owns. goldenDir also holds the depth/, tier/
+	// and doctor/ sets, written by other files in this package and by another
+	// package entirely; RemoveAll here deleted whichever of them happened to
+	// run earlier in the alphabet, so -update silently produced an incomplete
+	// tree.
+	stale, err := filepath.Glob(filepath.Join(goldenDir, "*.txt"))
+	if err != nil {
+		t.Fatalf("scan %s: %v", goldenDir, err)
+	}
+	for _, f := range stale {
+		if err := os.Remove(f); err != nil {
+			t.Fatalf("clean %s: %v", f, err)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(goldenDir, "payloads")); err != nil {
+		t.Fatalf("clean payloads: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(goldenDir, "payloads"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
