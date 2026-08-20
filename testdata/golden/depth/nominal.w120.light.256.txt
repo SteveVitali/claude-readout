@@ -1,0 +1,15 @@
+# derived from reference/corpus/golden.json case nominal.w120.light by requantising its escapes (§6.2);
+# the text, the glyphs and the spacing are the corpus's own bytes.
+state: nominal
+payload: nominal.json
+width: 120
+padding: 0
+appearance: light
+depth: 256
+tier: unicode
+now: 1787200000
+home: /Users/stevenvitali
+git: agent-skills
+renewal: 19
+---
+\e[1;38;5;130m◆ Opus 5 1M\e[0m   \e[38;5;243m~/\e[0m\e[38;5;25magent-skills\e[0m \e[38;5;25mmain\e[0m  │  \e[38;5;243mctx \e[0m\e[38;5;29m████\e[0m\e[38;5;65m▒\e[0m\e[38;5;248m▒▒▒▒▒▒▒▒▒\e[0m \e[38;5;22m 34%\e[0m   \e[38;5;59m$1.24\e[0m   \e[38;5;243m5h \e[0m\e[38;5;29m█\e[0m\e[38;5;29m▒\e[0m\e[38;5;248m▒▒▒▒▒▒\e[0m \e[38;5;22m 24%\e[0m \e[38;5;243m→2h\e[0m   \e[38;5;243m7d \e[0m\e[38;5;29m███\e[0m\e[38;5;245m▒\e[0m\e[38;5;248m▒▒▒▒\e[0m \e[38;5;22m 41%\e[0m \e[38;5;243m→3d\e[0m\n

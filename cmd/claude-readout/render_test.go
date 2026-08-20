@@ -15,10 +15,24 @@ import (
 // testDeps is a fully pinned outside world: no clock, no repository, no home
 // directory, no environment. Nothing here reads the developer's real
 // ~/.claude.json.
+// testDeps builds a render with every outside edge closed: a fake
+// environment, a fixed clock, no repository and no home directory of the
+// developer's.
+//
+// The environment is seeded with COLORTERM, which is not decoration. §6.2's
+// last rung gives a terminal that will not say what it is no colour at all, so
+// a fixture that says nothing renders plain text — correct, and not what most
+// of these tests are about. Stating the terminal makes each test's subject the
+// thing it is actually testing; TestRenderLineDepthLadder covers the rung
+// itself.
 func testDeps(env map[string]string) deps {
+	full := map[string]string{"COLORTERM": "truecolor"}
+	for k, v := range env {
+		full[k] = v
+	}
 	return deps{
 		env: func(k string) (string, bool) {
-			v, ok := env[k]
+			v, ok := full[k]
 			return v, ok
 		},
 		home:    "/Users/stevenvitali",
@@ -112,6 +126,47 @@ func TestRenderLineColourControls(t *testing.T) {
 	d.noColor = true
 	if flag := renderLine(strings.NewReader(nominalPayload), d); strings.Contains(flag, "\x1b[") {
 		t.Errorf("--no-color was not honoured: %q", flag)
+	}
+}
+
+// §6.2's ladder, end to end through the command: what the terminal says about
+// itself decides how much colour it is sent.
+func TestRenderLineDepthLadder(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		want string // a substring of the SGR the accent must be painted with
+	}{
+		{"COLORTERM truecolor", map[string]string{"COLORTERM": "truecolor"}, "\x1b[1;38;2;240;136;62m"},
+		{"COLORTERM 24bit", map[string]string{"COLORTERM": "24bit", "TERM": "xterm"}, "\x1b[1;38;2;240;136;62m"},
+		{"TERM 256color", map[string]string{"TERM": "xterm-256color"}, "\x1b[1;38;5;209m"},
+		{"TERM plain", map[string]string{"TERM": "xterm"}, "\x1b[1;91m"},
+		{"TERM dumb", map[string]string{"TERM": "dumb"}, ""},
+		{"TERM unset", map[string]string{}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := deps{
+				env: func(k string) (string, bool) {
+					v, ok := tc.env[k]
+					return v, ok
+				},
+				home:    "/Users/stevenvitali",
+				now:     time.Unix(1787200000, 0),
+				getwd:   func() (string, error) { return "/nowhere", nil },
+				readGit: func(git.Request) git.State { return git.State{} },
+				renewal: func(string, time.Time) *int { return nil },
+			}
+			got := renderLine(strings.NewReader(nominalPayload), d)
+			if tc.want == "" {
+				if strings.Contains(got, "\x1b[") {
+					t.Errorf("want no colour, got %q", got)
+				}
+				return
+			}
+			if !strings.Contains(got, tc.want) {
+				t.Errorf("want the accent painted %q, got %q", tc.want, got)
+			}
+		})
 	}
 }
 

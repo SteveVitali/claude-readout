@@ -197,7 +197,7 @@ func TestBuildRateLimitPresence(t *testing.T) {
 // meters, so that anything coloured is a number you may need to act on.
 func TestBranchIsNotHeatColoured(t *testing.T) {
 	s := Sources{Git: git.State{Branch: "main"}}
-	st := DefaultStyle(caps.Default(), theme.Dark, paint.Painter{Enabled: true})
+	st := DefaultStyle(caps.Default(), theme.Dark, paint.Painter{Mode: paint.TrueColor})
 
 	var branch string
 	for _, seg := range Build(s, st, DefaultSpecs()) {

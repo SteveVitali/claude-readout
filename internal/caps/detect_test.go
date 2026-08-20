@@ -1,9 +1,12 @@
 package caps_test
 
 import (
+	"fmt"
+	"os"
 	"testing"
 
 	"github.com/SteveVitali/claude-readout/internal/caps"
+	"github.com/SteveVitali/claude-readout/internal/paint"
 )
 
 func env(pairs map[string]string) caps.Env {
@@ -11,6 +14,17 @@ func env(pairs map[string]string) caps.Env {
 		v, ok := pairs[k]
 		return v, ok
 	}
+}
+
+// detect runs the ladders against a fake environment and a filesystem that
+// contains nothing. Both seams are closed deliberately: a detection test that
+// can read the developer's own terminal preferences passes or fails according
+// to which machine it runs on.
+func detect(pairs map[string]string) caps.Detection {
+	return caps.Detect(caps.Options{
+		Env:      env(pairs),
+		ReadFile: func(string) ([]byte, error) { return nil, os.ErrNotExist },
+	})
 }
 
 func TestDefault(t *testing.T) {
@@ -24,12 +38,14 @@ func TestDefault(t *testing.T) {
 // NO_COLOR is absolute: any value, including the empty string (§6.2 rung 1).
 func TestNoColorIsAbsolute(t *testing.T) {
 	for _, value := range []string{"", "0", "false", "1", "no"} {
-		got := caps.Detect(env(map[string]string{"NO_COLOR": value}))
+		got := detect(map[string]string{"NO_COLOR": value})
 		if got.Depth != caps.NoColor {
 			t.Errorf("NO_COLOR=%q gave depth %q, want %q", value, got.Depth, caps.NoColor)
 		}
 	}
-	if got := caps.Detect(env(nil)); got.Depth != caps.TrueColor {
+	// Without NO_COLOR the rest of §6.2's ladder decides. An environment with
+	// nothing in it at all reaches rung 5, where an unset TERM means no colour.
+	if got := detect(map[string]string{"COLORTERM": "truecolor"}); got.Depth != caps.TrueColor {
 		t.Errorf("unset NO_COLOR gave depth %q, want %q", got.Depth, caps.TrueColor)
 	}
 }
@@ -44,7 +60,7 @@ func TestAppearanceOverride(t *testing.T) {
 		{"", caps.Dark},
 		{"chartreuse", caps.Dark},
 	} {
-		got := caps.Detect(env(map[string]string{"CLAUDE_READOUT_THEME": tc.value}))
+		got := detect(map[string]string{"CLAUDE_READOUT_THEME": tc.value})
 		if got.Appearance != tc.want {
 			t.Errorf("CLAUDE_READOUT_THEME=%q gave %q, want %q", tc.value, got.Appearance, tc.want)
 		}
@@ -67,7 +83,7 @@ func TestWidthLadder(t *testing.T) {
 		{"negative falls through", map[string]string{"COLUMNS": "-5"}, 100, caps.WidthFromDefault},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := caps.Detect(env(tc.env))
+			got := detect(tc.env)
 			if got.Width != tc.wantWidth {
 				t.Errorf("width = %d, want %d", got.Width, tc.wantWidth)
 			}
@@ -86,5 +102,32 @@ func TestParseAppearance(t *testing.T) {
 	}
 	if _, ok := caps.ParseAppearance("Dark"); ok {
 		t.Error("appearance parsing should be exact, not case-insensitive")
+	}
+}
+
+// hexOf is the spelling the tests compare background colours in.
+func hexOf(c paint.RGB) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
+
+// §7.2 singles out tmux and screen: OSC 11 may be swallowed there or answered
+// by the multiplexer rather than by the terminal. doctor is required to say so,
+// which means detection has to report it.
+func TestMultiplexerDetection(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"TMUX", map[string]string{"TMUX": "/tmp/tmux-501/default,1234,0"}, "tmux"},
+		{"STY", map[string]string{"STY": "1234.pts-0.host"}, "screen"},
+		{"TERM=screen", map[string]string{"TERM": "screen-256color"}, "screen"},
+		{"TERM=tmux", map[string]string{"TERM": "tmux-256color"}, "tmux"},
+		{"a plain terminal", map[string]string{"TERM": "xterm-256color"}, ""},
+		{"empty STY is not a session", map[string]string{"STY": ""}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := detect(tc.env).Multiplexer; got != tc.want {
+				t.Errorf("Multiplexer = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

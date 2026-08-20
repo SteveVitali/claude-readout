@@ -55,7 +55,8 @@ func TestPaletteContrast(t *testing.T) {
 						h.name, got, minFillOnBackground)
 				}
 				got := contrast(h.heat.Fill, track)
-				if want, exception := knownShortfall[p.name+"/"+h.name]; exception {
+				if sf, exception := knownShortfall[p.name+"/"+h.name]; exception {
+					want := sf.trueColor
 					// Recorded, not waived. This palette entry is inherited
 					// from the reference implementation and is pinned by the
 					// byte-identity corpus, so it cannot be corrected without
@@ -79,11 +80,26 @@ func TestPaletteContrast(t *testing.T) {
 
 // knownShortfall records palette entries that do not meet §13 rule 4 and
 // cannot be changed without breaking byte-identity with the reference corpus.
-var knownShortfall = map[string]float64{
+//
+// Each entry carries the measured ratio at every depth it survives to, because
+// quantisation is a second, independent way to lose contrast: the 24-bit value
+// is pinned by the corpus, and the 256-colour value is pinned by §6.2's
+// nearest-neighbour rule, so neither number is free to be "fixed" — but both
+// must be prevented from quietly getting worse.
+var knownShortfall = map[string]shortfall{
 	// The light palette's amber fill sits just under the rule against its own
-	// rendered track. Every other combination in both palettes passes.
-	"light/warn": 2.46,
+	// rendered track, and quantisation makes it worse: the cube's nearest
+	// amber is brighter than the authored one (#af8700 against #b07800) and
+	// the nearest track is brighter still, so the pair converges. Every other
+	// combination in both palettes passes at both depths.
+	//
+	// It is not dangerous — bar length encodes the value redundantly, which is
+	// the whole reason §13.2 says the layout reads without colour — but it is
+	// a real shortfall and it is recorded rather than waived.
+	"light/warn": {trueColor: 2.46, indexed256: 2.19},
 }
+
+type shortfall struct{ trueColor, indexed256 float64 }
 
 // over composites fg onto bg at the given coverage.
 func over(fg, bg paint.RGB, alpha float64) paint.RGB {
@@ -142,5 +158,118 @@ func TestForDefaultsToDark(t *testing.T) {
 	}
 	if theme.For("light") != theme.Light {
 		t.Error("light appearance should select the light palette")
+	}
+}
+
+// §13 rule 4 again, this time after quantisation (§6.2).
+//
+// The rule is stated over the palette table, and until the colour-depth work
+// the palette table was what shipped. It is not any more: on a 256-colour
+// terminal what reaches the screen is the *quantised* colour, and a
+// quantiser that moved a fill by twenty per cent of its luminance would break
+// the rule without touching a single palette value. So the same contrast law
+// is measured on what is actually sent.
+//
+// Sixteen colours is deliberately not measured this way, and the reason is
+// not laziness: indices 0-15 are whatever the user's terminal theme says they
+// are, so a contrast ratio computed against xterm's nominal values would be a
+// number about a terminal nobody is running. What is enforced there instead is
+// that the heat ramp survives as green/yellow/red, which is the property that
+// does not depend on the theme — see TestHeatRampSurvivesSixteenColours in
+// internal/paint.
+func TestQuantisedPaletteContrast(t *testing.T) {
+	for _, p := range []struct {
+		name       string
+		palette    theme.Palette
+		background paint.RGB
+	}{
+		{"light", theme.Light, paint.RGB{R: 250, G: 250, B: 250}},
+		{"dark", theme.Dark, paint.RGB{R: 13, G: 17, B: 23}},
+	} {
+		t.Run(p.name, func(t *testing.T) {
+			q := func(c paint.RGB) paint.RGB { return paint.Color256(paint.Index256(c)) }
+			track := over(q(p.palette.Track), p.background, trackCoverage)
+			for _, h := range []struct {
+				name string
+				heat theme.Heat
+			}{
+				{"good", p.palette.Good},
+				{"warn", p.palette.Warn},
+				{"danger", p.palette.Danger},
+			} {
+				text, fill := q(h.heat.Text), q(h.heat.Fill)
+				if got := contrast(text, p.background); got < minTextOnBackground {
+					t.Errorf("%s text quantised to 256 = %.2f:1 on background, want >= %.2f:1",
+						h.name, got, minTextOnBackground)
+				}
+				if got := contrast(fill, p.background); got < minFillOnBackground {
+					t.Errorf("%s fill quantised to 256 = %.2f:1 on background, want >= %.2f:1",
+						h.name, got, minFillOnBackground)
+				}
+				got := contrast(fill, track)
+				if sf, exception := knownShortfall[p.name+"/"+h.name]; exception {
+					// Recorded, not waived: quantisation costs this entry a
+					// further 0.27:1, and the number is pinned so it cannot
+					// drift any further without someone deciding to let it.
+					if math.Abs(got-sf.indexed256) > 0.01 {
+						t.Errorf("%s fill on the quantised track = %.2f:1, want the recorded "+
+							"%.2f:1 (a known shortfall against the %.2f:1 rule, worse than "+
+							"the %.2f:1 it measures at 24 bits)",
+							h.name, got, sf.indexed256, minFillOnTrack, sf.trueColor)
+					}
+					continue
+				}
+				if got < minFillOnTrack {
+					t.Errorf("%s fill quantised to 256 = %.2f:1 on the rendered track, want >= %.2f:1",
+						h.name, got, minFillOnTrack)
+				}
+			}
+		})
+	}
+}
+
+// Quantisation must not collapse two roles the design keeps apart. It does
+// collapse one pair, and that pair is named here rather than left to be
+// discovered: the dark accent (an orange) and the dark danger text (a salmon)
+// are the same xterm index. They stay distinguishable because the accent is
+// the one bold thing on the line (§13 rule 1), and `doctor` is where a user
+// should hear about it.
+func TestQuantisationCollisions(t *testing.T) {
+	type role struct {
+		name  string
+		color paint.RGB
+	}
+	for _, p := range []struct {
+		name    string
+		palette theme.Palette
+	}{{"light", theme.Light}, {"dark", theme.Dark}} {
+		roles := []role{
+			{"accent", p.palette.Accent},
+			{"location", p.palette.Location},
+			{"primary", p.palette.Primary},
+			{"secondary", p.palette.Secondary},
+			{"muted", p.palette.Muted},
+			{"track", p.palette.Track},
+			{"good fill", p.palette.Good.Fill},
+			{"good text", p.palette.Good.Text},
+			{"warn fill", p.palette.Warn.Fill},
+			{"warn text", p.palette.Warn.Text},
+			{"danger fill", p.palette.Danger.Fill},
+			{"danger text", p.palette.Danger.Text},
+		}
+		known := map[string]bool{"dark: accent = danger text": true}
+		seen := map[uint8]string{}
+		for _, r := range roles {
+			i := paint.Index256(r.color)
+			if prev, dup := seen[i]; dup {
+				pair := p.name + ": " + prev + " = " + r.name
+				if !known[pair] {
+					t.Errorf("%s both quantise to xterm %d; two roles the design "+
+						"keeps apart have become one colour", pair, i)
+				}
+				continue
+			}
+			seen[i] = r.name
+		}
 	}
 }

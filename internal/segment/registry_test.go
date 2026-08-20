@@ -3,6 +3,8 @@ package segment
 import (
 	"strings"
 	"testing"
+
+	"github.com/SteveVitali/claude-readout/internal/paint"
 )
 
 // The default spec list must reproduce the reference implementation exactly:
@@ -174,7 +176,7 @@ func TestShowContextSizeControlsTheWindowSuffix(t *testing.T) {
 // so the width arithmetic cannot move.
 func TestPathStylePlainKeepsTheWidth(t *testing.T) {
 	st := plainStyle()
-	st.Painter.Enabled = true
+	st.Painter.Mode = paint.TrueColor
 
 	emphasised := DefaultSpecFor(KindPath, "")
 	plain := emphasised

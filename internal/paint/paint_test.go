@@ -8,7 +8,7 @@ import (
 )
 
 func TestPaintEmitsTruecolorSGR(t *testing.T) {
-	p := paint.Painter{Enabled: true}
+	p := paint.Painter{Mode: paint.TrueColor}
 	c := paint.RGB{R: 240, G: 136, B: 62}
 	if got, want := p.Paint("x", c), "\x1b[38;2;240;136;62mx\x1b[0m"; got != want {
 		t.Errorf("Paint = %q, want %q", got, want)
