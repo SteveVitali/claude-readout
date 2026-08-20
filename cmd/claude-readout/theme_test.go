@@ -125,6 +125,7 @@ func TestThemeProbeWithoutATerminal(t *testing.T) {
 func TestThemeListAndShow(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir's variable on Windows
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
 	t.Setenv("CLAUDE_READOUT_THEME", "dark")
@@ -192,6 +193,7 @@ func TestThemeListAndShow(t *testing.T) {
 func TestThemeCommandsWriteNothingOutsideTheCache(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir's variable on Windows
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
 
