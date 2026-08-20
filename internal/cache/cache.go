@@ -189,8 +189,45 @@ func (s *Store) Put(key string, data []byte) error {
 	}
 	// Rename is atomic within a directory on every filesystem this program
 	// targets, which is what makes a torn read impossible.
-	return os.Rename(tmp, s.Path(key))
+	return replace(tmp, s.Path(key))
 }
+
+// replace renames tmp over dst, retrying briefly.
+//
+// The retry is Windows. There, a rename over a file another process holds open
+// fails outright with "Access is denied" rather than replacing it — and two
+// `claude-readout render` processes racing on the same key is the normal case
+// (§5.1: the status line re-renders on every UI event), so the loser is a
+// reader that has this exact entry open. POSIX has no such rule and this loop
+// never runs a second time there.
+//
+// The budget is deliberately tiny. A failed Put is a cache miss, which is only
+// ever a reader doing its work again; a render that blocks is invariant 5.
+// Whoever holds the file open is doing a single ReadFile of a few kilobytes,
+// so the contention lasts microseconds and a few short sleeps clear it.
+func replace(tmp, dst string) error {
+	err := os.Rename(tmp, dst)
+	for backoff := renameBackoff; err != nil && backoff <= maxRenameBackoff; backoff *= 2 {
+		time.Sleep(backoff)
+		err = os.Rename(tmp, dst)
+	}
+	return err
+}
+
+// renameBackoff is the first wait and maxRenameBackoff the last, so the ladder
+// is 0.5 + 1 + 2 + 4 ms: five attempts over about eight milliseconds.
+//
+// That is a lot next to invariant 5's ten, and it is the right trade anyway.
+// The sleeping only ever happens after a rename has already been refused,
+// which on this program's hot path means another render process is reading the
+// entry this one just recomputed. Losing the write there costs the *next*
+// render a `git status` — tens of milliseconds — so a few spent waiting is the
+// cheaper of the two. An uncontended Put never sleeps at all, which is what
+// the benchmark measures.
+const (
+	renameBackoff    = 500 * time.Microsecond
+	maxRenameBackoff = 4 * time.Millisecond
+)
 
 // sweepKey is the entry whose age says when the last sweep happened. It is an
 // ordinary entry, which is what keeps "at most once a day" true across

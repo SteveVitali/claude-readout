@@ -3,10 +3,18 @@ package caps_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SteveVitali/claude-readout/internal/caps"
 )
+
+// upath joins a path the way the machine being *described* writes it. The
+// simulated macOS and Linux machines in this package use forward slashes on
+// every host: filepath.Join would write the *host's* separator into a
+// description of somebody else's filesystem, and the description would then
+// stop answering the code under test (see ospath.go).
+func upath(parts ...string) string { return strings.Join(parts, "/") }
 
 // §6.1 rung 4 for the terminals that keep their background in a text file
 // (§7.2). Each parser gets the real spelling from that terminal's own
@@ -25,7 +33,7 @@ func TestTerminalConfigBackground(t *testing.T) {
 		{
 			name: "kitty",
 			env:  map[string]string{"KITTY_WINDOW_ID": "1"},
-			path: filepath.Join(home, ".config", "kitty", "kitty.conf"),
+			path: upath(home, ".config", "kitty", "kitty.conf"),
 			content: "# Dracula\n" +
 				"background_opacity 0.95\n" +
 				"foreground #f8f8f2\n" +
@@ -37,7 +45,7 @@ func TestTerminalConfigBackground(t *testing.T) {
 			// The last assignment wins, which is kitty's own rule.
 			name:    "kitty takes the last assignment",
 			env:     map[string]string{"KITTY_WINDOW_ID": "1"},
-			path:    filepath.Join(home, ".config", "kitty", "kitty.conf"),
+			path:    upath(home, ".config", "kitty", "kitty.conf"),
 			content: "background #000000\nbackground #fafafa\n",
 			want:    caps.Light,
 			wantHex: "#fafafa",
@@ -45,7 +53,7 @@ func TestTerminalConfigBackground(t *testing.T) {
 		{
 			name:    "kitty in the dotfile location",
 			env:     map[string]string{"KITTY_WINDOW_ID": "1"},
-			path:    filepath.Join(home, ".kitty", "kitty.conf"),
+			path:    upath(home, ".kitty", "kitty.conf"),
 			content: "background #101010\n",
 			want:    caps.Dark,
 			wantHex: "#101010",
@@ -53,7 +61,7 @@ func TestTerminalConfigBackground(t *testing.T) {
 		{
 			name:    "ghostty",
 			env:     map[string]string{"TERM_PROGRAM": "ghostty"},
-			path:    filepath.Join(home, ".config", "ghostty", "config"),
+			path:    upath(home, ".config", "ghostty", "config"),
 			content: "# my config\ntheme = catppuccin\nbackground = #fdf6e3\nfont-size = 13\n",
 			want:    caps.Light,
 			wantHex: "#fdf6e3",
@@ -61,7 +69,7 @@ func TestTerminalConfigBackground(t *testing.T) {
 		{
 			name:    "ghostty without the hash",
 			env:     map[string]string{"TERM_PROGRAM": "ghostty"},
-			path:    filepath.Join(home, ".config", "ghostty", "config"),
+			path:    upath(home, ".config", "ghostty", "config"),
 			content: "background = 1d2021\n",
 			want:    caps.Dark,
 			wantHex: "#1d2021",
@@ -69,7 +77,7 @@ func TestTerminalConfigBackground(t *testing.T) {
 		{
 			name: "alacritty",
 			env:  map[string]string{"ALACRITTY_WINDOW_ID": "12345"},
-			path: filepath.Join(home, ".config", "alacritty", "alacritty.toml"),
+			path: upath(home, ".config", "alacritty", "alacritty.toml"),
 			content: "[window]\nopacity = 0.9\n\n" +
 				"[colors.primary]\nbackground = \"#1e1e2e\"\nforeground = \"#cdd6f4\"\n",
 			want:    caps.Dark,
@@ -79,7 +87,7 @@ func TestTerminalConfigBackground(t *testing.T) {
 			// A background in some other section is not the primary one.
 			name: "alacritty ignores other sections",
 			env:  map[string]string{"ALACRITTY_WINDOW_ID": "12345"},
-			path: filepath.Join(home, ".config", "alacritty", "alacritty.toml"),
+			path: upath(home, ".config", "alacritty", "alacritty.toml"),
 			content: "[colors.selection]\nbackground = \"#000000\"\n\n" +
 				"[colors.primary]\nbackground = \"0xfafafa\"\n",
 			want:    caps.Light,
@@ -88,7 +96,7 @@ func TestTerminalConfigBackground(t *testing.T) {
 		{
 			name:    "XDG_CONFIG_HOME is searched first",
 			env:     map[string]string{"KITTY_WINDOW_ID": "1", "XDG_CONFIG_HOME": "/xdg"},
-			path:    filepath.Join("/xdg", "kitty", "kitty.conf"),
+			path:    upath("/xdg", "kitty", "kitty.conf"),
 			content: "background #fafafa\n",
 			want:    caps.Light,
 			wantHex: "#fafafa",
@@ -98,6 +106,7 @@ func TestTerminalConfigBackground(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:  fakeEnv(tc.env),
 				Home: home,
+				GOOS: "linux",
 				ReadFile: func(path string) ([]byte, error) {
 					if path == tc.path {
 						return []byte(tc.content), nil
@@ -134,19 +143,19 @@ func TestTerminalConfigNonAnswers(t *testing.T) {
 		{
 			name:    "background_opacity is not background",
 			env:     map[string]string{"KITTY_WINDOW_ID": "1"},
-			path:    filepath.Join(home, ".config", "kitty", "kitty.conf"),
+			path:    upath(home, ".config", "kitty", "kitty.conf"),
 			content: "background_opacity 0.95\nbackground_image none\n",
 		},
 		{
 			name:    "a ghostty comment is not a colour",
 			env:     map[string]string{"TERM_PROGRAM": "ghostty"},
-			path:    filepath.Join(home, ".config", "ghostty", "config"),
+			path:    upath(home, ".config", "ghostty", "config"),
 			content: "# background = #ffffff\n",
 		},
 		{
 			name:    "a named colour is not one we can read",
 			env:     map[string]string{"KITTY_WINDOW_ID": "1"},
-			path:    filepath.Join(home, ".config", "kitty", "kitty.conf"),
+			path:    upath(home, ".config", "kitty", "kitty.conf"),
 			content: "background black\n",
 		},
 		{
@@ -155,7 +164,7 @@ func TestTerminalConfigNonAnswers(t *testing.T) {
 			// colour is not a trade this program makes.
 			name:    "wezterm's lua is deliberately not read",
 			env:     map[string]string{"TERM_PROGRAM": "WezTerm"},
-			path:    filepath.Join(home, ".wezterm.lua"),
+			path:    upath(home, ".wezterm.lua"),
 			content: `return { colors = { background = "#fafafa" } }`,
 		},
 	} {
@@ -163,6 +172,7 @@ func TestTerminalConfigNonAnswers(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:  fakeEnv(tc.env),
 				Home: home,
+				GOOS: "linux",
 				ReadFile: func(path string) ([]byte, error) {
 					if path == tc.path {
 						return []byte(tc.content), nil
@@ -194,6 +204,7 @@ func TestAppleTerminalUsesTheOSAppearance(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:  fakeEnv(map[string]string{"TERM_PROGRAM": "Apple_Terminal"}),
 				Home: home,
+				GOOS: "darwin",
 				ReadFile: func(path string) ([]byte, error) {
 					if filepath.Base(path) == ".GlobalPreferences.plist" {
 						return os.ReadFile(filepath.Join("testdata", "f1", tc.fixture))
@@ -234,6 +245,7 @@ func TestTerminalConfigSurvivesGarbage(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:      fakeEnv(kv),
 				Home:     home,
+				GOOS:     "darwin",
 				ReadFile: func(string) ([]byte, error) { return []byte(content), nil },
 			})
 			if got.Appearance != caps.Light && got.Appearance != caps.Dark {
@@ -265,8 +277,9 @@ func TestTerminalRecognition(t *testing.T) {
 		got := caps.Detect(caps.Options{
 			Env:  fakeEnv(kv),
 			Home: home,
+			GOOS: "linux",
 			ReadFile: func(path string) ([]byte, error) {
-				if path == filepath.Join(home, ".config", "kitty", "kitty.conf") {
+				if path == upath(home, ".config", "kitty", "kitty.conf") {
 					return []byte(conf), nil
 				}
 				return nil, os.ErrNotExist
@@ -282,6 +295,7 @@ func TestTerminalRecognition(t *testing.T) {
 	got := caps.Detect(caps.Options{
 		Env:      fakeEnv(map[string]string{"ITERM_SESSION_ID": "w0t0p0:1234"}),
 		Home:     f1Home,
+		GOOS:     "darwin",
 		ReadFile: f1Files(t, "com.googlecode.iterm2.plist", "GlobalPreferences-dark.plist"),
 	})
 	if got.Appearance != caps.Dark || got.AppearanceSource != caps.AppearanceFromTermConf {

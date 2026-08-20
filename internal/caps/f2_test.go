@@ -37,10 +37,10 @@ func f2Fonts(t *testing.T, installed map[string]string) (func(string) ([]byte, e
 		// The filename is the family without spaces, which is how macOS
 		// names Monaco.ttf, Menlo.ttc and the rest.
 		name := stripSpaces(family) + ".ttf"
-		files[filepath.Join(fontDir, name)] = filepath.Join("testdata", "fonts", fixture+".ttf")
+		files[upath(fontDir, name)] = filepath.Join("testdata", "fonts", fixture+".ttf")
 		entries = append(entries, caps.DirEntry{Name: name})
 	}
-	itermPath := filepath.Join(f2Home, "Library", "Preferences", "com.googlecode.iterm2.plist")
+	itermPath := upath(f2Home, "Library", "Preferences", "com.googlecode.iterm2.plist")
 
 	readFile := func(path string) ([]byte, error) {
 		if path == itermPath {
@@ -193,7 +193,7 @@ func TestF2AFontWithEighthBlocksGetsExtended(t *testing.T) {
 // withGhosttyConfig adds a Ghostty config naming a font family to a fake
 // filesystem.
 func withGhosttyConfig(base func(string) ([]byte, error), home, family string) func(string) ([]byte, error) {
-	path := filepath.Join(home, ".config", "ghostty", "config")
+	path := upath(home, ".config", "ghostty", "config")
 	return func(p string) ([]byte, error) {
 		if p == path {
 			return []byte("font-family = " + family + "\n"), nil

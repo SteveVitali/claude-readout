@@ -299,11 +299,14 @@ func TestCIRunsTheThreeOSMatrixAndTheBudgetGate(t *testing.T) {
 	if !strings.Contains(ci, "TestRenderP99") {
 		t.Error("ci.yml does not run the p99 render gate (TestRenderP99)")
 	}
-	// Windows is advisory while its portability work is outstanding. Pinning
-	// *which* runner is advisory means the day someone makes ubuntu or macOS
-	// non-blocking, a test says so.
-	if !strings.Contains(ci, "continue-on-error: ${{ matrix.os == 'windows-latest' }}") {
-		t.Error("ci.yml: only windows-latest may be advisory")
+	// All three block. A matrix entry that cannot fail the build proves
+	// nothing, and Windows — whose own code paths no other runner executes —
+	// spent one ticket advisory and does not go back. `continue-on-error` is
+	// the only way to grant that quietly, so its absence is what is asserted:
+	// re-introducing it is then a visible edit to this line rather than to a
+	// workflow nobody re-reads.
+	if strings.Contains(ci, "continue-on-error") {
+		t.Error("ci.yml: no runner in the test matrix may be advisory (§12.1)")
 	}
 	if !strings.Contains(ci, "release-check.sh") {
 		t.Error("ci.yml does not rehearse the release (scripts/release-check.sh)")

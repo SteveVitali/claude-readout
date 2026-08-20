@@ -88,11 +88,26 @@ func TestInstallSectionGoldens(t *testing.T) {
 
 // anonymise replaces this run's temporary directories with fixed names, so a
 // golden records what the command said rather than where the test put it.
+//
+// Each directory is replaced in both spellings, because the report contains
+// both: §7.1 makes `init` write the status line command with forward slashes
+// while the machine names the same directory with the host's separator. On
+// Linux and macOS the two spellings are the same string and the second pass
+// does nothing; on Windows it is what keeps one golden true on all three of
+// §12.1's runners.
 func (m *machine) anonymise(s string) string {
-	s = strings.ReplaceAll(s, m.self, "/opt/bin/claude-readout")
-	s = strings.ReplaceAll(s, filepath.Join(m.root, "config"), "/home/me/.config")
-	s = strings.ReplaceAll(s, m.home, "/home/me")
-	return strings.ReplaceAll(s, m.root, "/tmp/machine")
+	for _, sub := range []struct{ from, to string }{
+		// Longest first: m.self and the config directory both live under
+		// m.root, and replacing the root first would leave neither.
+		{m.self, "/opt/bin/claude-readout"},
+		{filepath.Join(m.root, "config"), "/home/me/.config"},
+		{m.home, "/home/me"},
+		{m.root, "/tmp/machine"},
+	} {
+		s = strings.ReplaceAll(s, sub.from, sub.to)
+		s = strings.ReplaceAll(s, filepath.ToSlash(sub.from), sub.to)
+	}
+	return s
 }
 
 func (m *machine) anonymiseSection(sec doctor.Section) doctor.Section {

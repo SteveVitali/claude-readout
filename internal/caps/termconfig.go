@@ -1,7 +1,6 @@
 package caps
 
 import (
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -91,12 +90,12 @@ func (o Options) terminalConfigBackground() (paint.RGB, bool) {
 func (o Options) configPaths(dir, file string) []string {
 	var paths []string
 	if base, ok := o.Env("XDG_CONFIG_HOME"); ok && base != "" {
-		paths = append(paths, filepath.Join(base, dir, file))
+		paths = append(paths, o.join(base, dir, file))
 	}
 	if o.Home != "" {
 		paths = append(paths,
-			filepath.Join(o.Home, ".config", dir, file),
-			filepath.Join(o.Home, "."+dir, file),
+			o.join(o.Home, ".config", dir, file),
+			o.join(o.Home, "."+dir, file),
 		)
 	}
 	return paths

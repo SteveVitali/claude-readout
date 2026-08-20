@@ -21,7 +21,7 @@ func (d Deps) configuration(cfg config.Resolved, rep config.Report) Section {
 	findings := []Finding{d.configFile(rep)}
 	if rep.ProjectPath != "" {
 		findings = append(findings, Finding{ID: "config.project", Label: "project file",
-			Status: OK}.withValue("%s", tildeIn(rep.ProjectPath, d.Home)).
+			Status: OK}.withValue("%s", pathIn(rep.ProjectPath, d.Home)).
 			note("A project file overrides your own config for this directory tree."))
 	}
 	if rep.Preset != "" && rep.Preset != config.PresetDefault {
@@ -36,7 +36,7 @@ func (d Deps) configuration(cfg config.Resolved, rep config.Report) Section {
 
 func (d Deps) configFile(rep config.Report) Finding {
 	f := Finding{ID: "config.file", Label: "file", Status: OK}.
-		withValue("%s", tildeIn(rep.UserPath, d.Home))
+		withValue("%s", pathIn(rep.UserPath, d.Home))
 	if !rep.UserExists {
 		return f.withEvidence("not present").
 			note("Every key has a default, so no file is not a fault — it is what a fresh " +
@@ -179,7 +179,7 @@ func (d Deps) configProblems(rep config.Report) []Finding {
 			ID:    fmt.Sprintf("config.problem.%d", i+1),
 			Label: problemLabel(p),
 		}.withValue("%s", problemHeadline(p)).
-			via("%s", tildeIn(p.Source, d.Home)).
+			via("%s", pathIn(p.Source, d.Home)).
 			note("%s.", p.Message)
 		if p.Severity == config.Error {
 			f = f.fail(manualFix(f.ID+".fix",

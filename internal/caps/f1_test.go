@@ -28,8 +28,8 @@ const f1Home = "/home/f1"
 // f1Files fakes a home directory containing the fixture files.
 func f1Files(t *testing.T, profile, appearance string) func(string) ([]byte, error) {
 	t.Helper()
-	itermPath := filepath.Join(f1Home, "Library", "Preferences", "com.googlecode.iterm2.plist")
-	globalPath := filepath.Join(f1Home, "Library", "Preferences", ".GlobalPreferences.plist")
+	itermPath := upath(f1Home, "Library", "Preferences", "com.googlecode.iterm2.plist")
+	globalPath := upath(f1Home, "Library", "Preferences", ".GlobalPreferences.plist")
 	return func(path string) ([]byte, error) {
 		switch path {
 		case itermPath:
@@ -101,6 +101,7 @@ func TestF1ITermDarkVariantKey(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:      env(kv),
 				Home:     f1Home,
+				GOOS:     "darwin",
 				ReadFile: f1Files(t, tc.profile, tc.appearance),
 			})
 			if got.Appearance != tc.want {
@@ -127,6 +128,7 @@ func TestF1PlainKeyIsTheWrongAnswer(t *testing.T) {
 	got := caps.Detect(caps.Options{
 		Env:      env(map[string]string{"TERM_PROGRAM": "iTerm.app"}),
 		Home:     f1Home,
+		GOOS:     "darwin",
 		ReadFile: f1Files(t, "com.googlecode.iterm2.plist", ""), // appearance unknown
 	})
 	if got.Appearance != caps.Light {
@@ -153,6 +155,7 @@ func TestF1VariantKeyIsGatedOnTheProfileSwitch(t *testing.T) {
 	got := caps.Detect(caps.Options{
 		Env:  env(map[string]string{"TERM_PROGRAM": "iTerm.app"}),
 		Home: f1Home,
+		GOOS: "darwin",
 		ReadFile: func(path string) ([]byte, error) {
 			if strings.HasSuffix(path, "com.googlecode.iterm2.plist") {
 				return []byte(off), nil

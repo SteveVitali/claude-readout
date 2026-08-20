@@ -33,8 +33,11 @@ func testDoctorDeps(t *testing.T) doctor.Deps {
 	// find it every time.
 	self := filepath.Join(home, "bin", "claude-readout")
 	write(t, self, "#!/bin/sh\n")
+	// The command is written the way `init` writes it, with forward slashes
+	// (§7.1). On Windows the host's spelling would not even be valid JSON —
+	// `\U` is not an escape — and the report would be diagnosing the fixture.
 	write(t, filepath.Join(home, ".claude", "settings.json"),
-		`{"statusLine":{"type":"command","command":"`+self+` render",`+
+		`{"statusLine":{"type":"command","command":"`+filepath.ToSlash(self)+` render",`+
 			`"padding":1,"refreshInterval":30}}`)
 	env := map[string]string{
 		"TERM":            "xterm-256color",

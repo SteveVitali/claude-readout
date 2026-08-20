@@ -99,7 +99,7 @@ func (w writer) pinFix(id, table, key, value, why string) *Fix {
 		Target:    target,
 		Automatic: true,
 		Instruction: fmt.Sprintf("set %s.%s = %s in %s (%s)",
-			table, key, value, tildeIn(target, w.home), why),
+			table, key, value, pathIn(target, w.home), why),
 		apply: func(dryRun bool) (string, error) {
 			return w.pin(table, key, value, dryRun)
 		},
@@ -138,7 +138,7 @@ func (w writer) pin(table, key, value string, dryRun bool) (string, error) {
 		return "", err
 	}
 	if dryRun {
-		return fmt.Sprintf("set %s.%s = %s in %s", table, key, value, tildeIn(w.path, w.home)), nil
+		return fmt.Sprintf("set %s.%s = %s in %s", table, key, value, pathIn(w.path, w.home)), nil
 	}
 	if existed {
 		if err := fileedit.Backup(w.path, src); err != nil {
@@ -148,7 +148,7 @@ func (w writer) pin(table, key, value string, dryRun bool) (string, error) {
 	if err := fileedit.Atomic(w.path, updated); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("set %s.%s = %s in %s", table, key, value, tildeIn(w.path, w.home)), nil
+	return fmt.Sprintf("set %s.%s = %s in %s", table, key, value, pathIn(w.path, w.home)), nil
 }
 
 func (w writer) header() string {
@@ -197,6 +197,13 @@ func pinnedValue(r config.Resolved, table, key string) (string, bool) {
 	return "", false
 }
 
-// tildeIn contracts the home directory, so a path in a report reads the way a
-// user would write it.
-func tildeIn(path, home string) string { return fileedit.Tilde(path, home) }
+// pathIn is how this report prints a path: the home directory contracted and
+// the separators written forward, so the same machine reads the same way
+// whichever of §12.1's three runners is describing it.
+func pathIn(path, home string) string { return fileedit.Display(path, home) }
+
+// tildeIn is for the strings that are *not* paths — a status line command,
+// above all. It contracts the home directory and changes nothing else,
+// because §7.1's diagnosis is exactly that the backslashes in that command
+// are load-bearing.
+func tildeIn(command, home string) string { return fileedit.Tilde(command, home) }

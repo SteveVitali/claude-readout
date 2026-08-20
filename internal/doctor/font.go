@@ -59,7 +59,7 @@ func fontDetail(font fontResult, home string) string {
 	case f.Path == "":
 		return fmt.Sprintf("%s  (file not found; %s)", f.Family, f.Source)
 	}
-	return fmt.Sprintf("%s  (%s)", f.Family, tildeIn(f.Path, home))
+	return fmt.Sprintf("%s  (%s)", f.Family, pathIn(f.Path, home))
 }
 
 // glyphRows is the per-codepoint report, in the order the tiers build on each

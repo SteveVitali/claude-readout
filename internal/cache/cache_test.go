@@ -1,11 +1,13 @@
 package cache_test
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -165,6 +167,14 @@ func TestUnwritableDirDegrades(t *testing.T) {
 // The write is atomic, so a reader racing a writer sees one whole value or the
 // other and never a torn one. Run under -race, this is also the concurrency
 // test for the store itself.
+//
+// It is also where §7.1's third platform stops being a formality. On Windows a
+// rename over a file another process holds open is refused outright rather
+// than replacing it, and two `claude-readout render` processes racing on one
+// key is the ordinary case (§5.1). So the contract is stated in two parts, and
+// only the first is absolute: a reader never sees a torn value, and a writer
+// usually — not always — wins the race. Put retries; a Put that still loses is
+// a cache miss, and a miss is a reader doing its own work again.
 func TestConcurrentReadersNeverSeeATornWrite(t *testing.T) {
 	s := cache.NewDir(t.TempDir())
 	const (
@@ -180,14 +190,18 @@ func TestConcurrentReadersNeverSeeATornWrite(t *testing.T) {
 	}
 
 	var wg sync.WaitGroup
+	var refused atomic.Int64
 	for w := 0; w < writers; w++ {
 		wg.Add(1)
 		go func(w int) {
 			defer wg.Done()
 			for i := 0; i < rounds; i++ {
 				if err := s.Put("k", values[(w+i)%len(values)]); err != nil {
-					t.Errorf("Put: %v", err)
-					return
+					// Counted, not fatal: see the contract above. The last
+					// one is kept so a real breakage says what it was rather
+					// than only how often.
+					refused.Add(1)
+					t.Logf("Put refused (%d so far): %v", refused.Load(), err)
 				}
 			}
 		}(w)
@@ -210,6 +224,23 @@ func TestConcurrentReadersNeverSeeATornWrite(t *testing.T) {
 	}
 	wg.Wait()
 
+	// Losing the occasional race is the contract; losing most of them means
+	// the retry has stopped working and this platform has effectively no
+	// cache, which is a regression however quietly it would degrade.
+	if lost := refused.Load(); lost > writers*rounds/2 {
+		t.Errorf("%d of %d writes were refused; the store is not usable under contention",
+			lost, writers*rounds)
+	}
+
+	// Whatever the race did, the entry holds one of the two whole values.
+	got, ok := s.Get("k", time.Minute)
+	if !ok {
+		t.Fatal("the entry is gone after the race")
+	}
+	if string(got) != string(values[0]) && string(got) != string(values[1]) {
+		t.Errorf("the surviving entry is %d bytes and neither value", len(got))
+	}
+
 	// The temporary files Put creates are all cleaned up.
 	entries, err := os.ReadDir(s.Root())
 	if err != nil {
@@ -218,6 +249,62 @@ func TestConcurrentReadersNeverSeeATornWrite(t *testing.T) {
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".tmp-") {
 			t.Errorf("left a temporary file behind: %s", e.Name())
+		}
+	}
+}
+
+// The same contract, without a race to lose: a reader that holds the entry
+// open for the whole of a Put.
+//
+// On POSIX the rename replaces the file under the open handle and the reader
+// keeps reading the bytes it opened. On Windows it is refused for as long as
+// the handle is held, so Put gives up and reports it. Both are acceptable;
+// what is not is either of the two ways this could go wrong — the old value
+// damaged, or a temporary file left in the cache directory for the sweep to
+// find in an hour.
+func TestPutCannotDamageAnEntryItFailsToReplace(t *testing.T) {
+	dir := t.TempDir()
+	s := cache.NewDir(dir)
+	if err := s.Put("k", []byte("old")); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+
+	held, err := os.Open(s.Path("k"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	putErr := s.Put("k", []byte("new"))
+	first, readErr := io.ReadAll(held)
+	held.Close()
+	if readErr != nil {
+		t.Fatalf("ReadAll: %v", readErr)
+	}
+	// The handle was opened before the write, so it reads the value that was
+	// there when it opened — never a mixture.
+	if string(first) != "old" {
+		t.Errorf("the open reader saw %q, not the value it opened", first)
+	}
+
+	got, ok := s.Get("k", time.Minute)
+	switch {
+	case !ok:
+		t.Error("the entry disappeared")
+	case putErr == nil && string(got) != "new":
+		t.Errorf("Put reported success but the entry is %q", got)
+	case putErr != nil && string(got) != "old":
+		t.Errorf("Put failed but the entry is %q rather than the value it had", got)
+	}
+	if putErr != nil {
+		t.Logf("rename over an open reader was refused (expected on Windows): %v", putErr)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".tmp-") {
+			t.Errorf("a refused Put left %s behind", e.Name())
 		}
 	}
 }
