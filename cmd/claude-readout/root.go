@@ -27,7 +27,8 @@ func newRootCmd(g *globals) *cobra.Command {
 		"render without colour (NO_COLOR in the environment does the same)")
 	root.PersistentFlags().StringVar(&g.configPath, "config", "",
 		"read this config file instead of the one in the config directory")
-	root.AddCommand(newRenderCmd(g), newConfigCmd(g), newThemeCmd(g), newDoctorCmd(g), newVersionCmd())
+	root.AddCommand(newRenderCmd(g), newInitCmd(g), newConfigCmd(g), newThemeCmd(g),
+		newDoctorCmd(g), newPreviewCmd(g), newVersionCmd())
 	return root
 }
 

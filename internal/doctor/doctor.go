@@ -109,9 +109,13 @@ type Summary struct {
 	Errors   int `json:"errors"`
 }
 
-// summarise counts the report. Notes are sub-lines, warnings and errors are
+// Summarise counts the report. Notes are sub-lines, warnings and errors are
 // findings — which is what §10's example line reports.
-func (r *Report) summarise() {
+//
+// It is exported because `init` prints its own findings through this model and
+// then appends the diagnosis to them (D7); a report assembled from two places
+// still has to count as one.
+func (r *Report) Summarise() {
 	var s Summary
 	for _, sec := range r.Sections {
 		for _, f := range sec.Findings {

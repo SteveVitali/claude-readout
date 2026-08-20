@@ -6,6 +6,7 @@ import (
 
 	"github.com/SteveVitali/claude-readout/internal/cache"
 	"github.com/SteveVitali/claude-readout/internal/caps"
+	"github.com/SteveVitali/claude-readout/internal/claudecode"
 	"github.com/SteveVitali/claude-readout/internal/config"
 	"github.com/SteveVitali/claude-readout/internal/paint"
 	"github.com/SteveVitali/claude-readout/internal/schema"
@@ -147,7 +148,7 @@ func Diagnose(d Deps) Report {
 	font := d.measureTier()
 	detected := caps.Detect(d.capsOptions()).Apply(cfg.Override())
 
-	set := readSettings(settingsPath(d.Env, d.Home), d.ReadFile)
+	set := claudecode.ReadSettings(claudecode.SettingsPath(d.Env, d.Home), d.ReadFile)
 	payload, fields := d.decodePayload()
 
 	w := writer{path: cfgReport.UserPath, home: d.Home, now: d.Now}
@@ -159,7 +160,7 @@ func Diagnose(d Deps) Report {
 		d.configuration(cfg, cfgReport),
 		d.render(cfg, detected, payload),
 	}}
-	r.summarise()
+	r.Summarise()
 	return r
 }
 

@@ -1,0 +1,7 @@
+Install
+  statusLine.command   /opt/bin/claude-readout render             ok
+    via                already configured; nothing written
+  config               /home/me/.config/claude-readout/config.toml ok
+    via                already there; left alone apart from any pin above
+
+0 notes, 0 warnings, 0 errors.

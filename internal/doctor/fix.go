@@ -3,12 +3,11 @@ package doctor
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/SteveVitali/claude-readout/internal/config"
+	"github.com/SteveVitali/claude-readout/internal/fileedit"
 )
 
 // A Fix is §10's "`--fix` applies the safe remediations", and the word doing
@@ -119,11 +118,11 @@ func (w writer) pin(table, key, value string, dryRun bool) (string, error) {
 	if w.path == "" {
 		return "", errors.New("no config file path")
 	}
-	src, existed, err := readIfExists(w.path)
+	src, existed, err := fileedit.ReadIfExists(w.path)
 	if err != nil {
 		return "", err
 	}
-	updated, err := insertKey(src, table, key, value)
+	updated, err := fileedit.InsertTOMLKey(src, table, key, value)
 	if err != nil {
 		return "", err
 	}
@@ -142,11 +141,11 @@ func (w writer) pin(table, key, value string, dryRun bool) (string, error) {
 		return fmt.Sprintf("set %s.%s = %s in %s", table, key, value, tildeIn(w.path, w.home)), nil
 	}
 	if existed {
-		if err := backup(w.path, src); err != nil {
+		if err := fileedit.Backup(w.path, src); err != nil {
 			return "", err
 		}
 	}
-	if err := writeFile(w.path, updated); err != nil {
+	if err := fileedit.Atomic(w.path, updated); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("set %s.%s = %s in %s", table, key, value, tildeIn(w.path, w.home)), nil
@@ -157,67 +156,17 @@ func (w writer) header() string {
 	if w.now != nil {
 		now = w.now
 	}
+	// The header names no subcommand: `doctor --fix` and `init` both create
+	// this file, by the same rule and with the same kind of value in it.
 	return fmt.Sprintf("# claude-readout configuration.\n"+
-		"# Created by `claude-readout doctor --fix` on %s.\n"+
+		"# Created by claude-readout on %s, from what it measured on this machine.\n"+
 		"# Every key here is a pin: a value detection would otherwise have to guess.\n\n",
 		now().Format("2006-01-02"))
 }
 
-func readIfExists(path string) (string, bool, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", false, nil
-		}
-		return "", false, err
-	}
-	return string(b), true, nil
-}
-
-// insertKey puts `key = value` into `[table]`, preserving every other byte.
-//
-// Three cases, in the order they are checked: the key is already in the table
-// and its value is replaced; the table exists and the key is inserted directly
-// under its header; neither exists and both are appended.
-func insertKey(src, table, key, value string) (string, error) {
-	header := "[" + table + "]"
-	lines := strings.Split(src, "\n")
-
-	inTable := false
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "[") {
-			// A new table header ends the previous table. Anything starting
-			// with "[" that is not our header is one, including "[[segment]]".
-			inTable = trimmed == header
-			continue
-		}
-		if !inTable {
-			continue
-		}
-		if name, _, ok := strings.Cut(trimmed, "="); ok && strings.TrimSpace(name) == key {
-			lines[i] = fmt.Sprintf("%s = %s", key, value)
-			return strings.Join(lines, "\n"), nil
-		}
-	}
-
-	for i, line := range lines {
-		if strings.TrimSpace(line) == header {
-			rest := append([]string{fmt.Sprintf("%s = %s", key, value)}, lines[i+1:]...)
-			return strings.Join(append(lines[:i+1:i+1], rest...), "\n"), nil
-		}
-	}
-
-	out := strings.TrimRight(src, "\n")
-	if out != "" {
-		out += "\n\n"
-	}
-	return out + fmt.Sprintf("%s\n%s = %s\n", header, key, value), nil
-}
-
 // verifyPin parses the edited text with the real config loader and checks the
-// key took the value intended. Anything else is a bug in insertKey, and a bug
-// in insertKey must not reach the user's file.
+// key took the value intended. Anything else is a bug in the splice, and a bug
+// in the splice must not reach the user's file.
 func verifyPin(path, text, table, key, value string) error {
 	resolved, problems := config.Parse(path, []byte(text))
 	for _, p := range problems {
@@ -248,53 +197,6 @@ func pinnedValue(r config.Resolved, table, key string) (string, bool) {
 	return "", false
 }
 
-// backup keeps the file the user had. It is written before the new one and
-// under a name that says what it is, because a remediation that loses a
-// hand-written config is not a remediation.
-func backup(path, contents string) error {
-	return writeFile(path+".bak", contents)
-}
-
-// writeFile writes atomically: a temporary file beside the target, then a
-// rename. A config half-written by an interrupted fix would be a file that
-// does not parse, which is precisely the state this command exists to prevent.
-func writeFile(path, contents string) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".claude-readout-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-
-	if _, err := f.WriteString(contents); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Chmod(0o644); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
 // tildeIn contracts the home directory, so a path in a report reads the way a
 // user would write it.
-func tildeIn(path, home string) string {
-	if home == "" || path == "" {
-		return path
-	}
-	if path == home {
-		return "~"
-	}
-	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {
-		return "~" + string(filepath.Separator) + rest
-	}
-	return path
-}
+func tildeIn(path, home string) string { return fileedit.Tilde(path, home) }
