@@ -324,7 +324,7 @@ func (o Options) windowsTerminalFontFamily() (string, bool) {
 		`Microsoft\Windows Terminal\settings.json`,
 		`Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState\settings.json`,
 	} {
-		data, err := o.readFile(local + `\` + rel)
+		data, err := o.readFile(o.join(local, rel))
 		if err != nil {
 			continue
 		}

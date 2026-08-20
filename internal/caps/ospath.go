@@ -19,8 +19,17 @@ import "strings"
 // worth having rather than a second Linux.
 
 // sep is the separator o.GOOS writes paths with.
+//
+// An unset GOOS means the host, exactly as withDefaults would have filled it
+// in. Detect fills in only Env before walking the §6.1 ladders, so the shipped
+// `render` path reaches configPaths with GOOS still empty — and "unknown" has
+// to mean "this machine", never "Unix".
 func (o Options) sep() string {
-	if o.GOOS == "windows" {
+	goos := o.GOOS
+	if goos == "" {
+		goos = runtimeGOOS
+	}
+	if goos == "windows" {
 		return `\`
 	}
 	return "/"

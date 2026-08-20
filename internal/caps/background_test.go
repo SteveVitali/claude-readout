@@ -130,6 +130,7 @@ func TestAppearanceLadder(t *testing.T) {
 			got := caps.Detect(caps.Options{
 				Env:      fakeEnv(tc.env),
 				Home:     f1Home,
+				GOOS:     "darwin",
 				Cache:    tc.cache,
 				ReadFile: read,
 			})
