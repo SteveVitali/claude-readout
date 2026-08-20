@@ -48,6 +48,21 @@ func yamlList(t *testing.T, src, key string) []string {
 	return out
 }
 
+// yamlBlock returns one top-level block of the config, so that a lookup for
+// `name_template` finds the archives' and not the checksum file's.
+func yamlBlock(t *testing.T, src, key string) string {
+	t.Helper()
+	start := strings.Index(src, "\n"+key+":")
+	if start < 0 {
+		t.Fatalf("no top-level %q block in .goreleaser.yaml", key)
+	}
+	block := src[start+1:]
+	if i := regexp.MustCompile(`(?m)^[a-z_]+:`).FindStringIndex(block[len(key)+1:]); i != nil {
+		block = block[:len(key)+1+i[0]]
+	}
+	return block
+}
+
 func TestGoreleaserBuildsExactlyTheSixSpecTargets(t *testing.T) {
 	cfg := repoFile(t, ".goreleaser.yaml")
 	goos := yamlList(t, cfg, "goos")
@@ -96,9 +111,9 @@ func TestLdflagsTargetTheRealVersionVariables(t *testing.T) {
 // archiveName renders the archive name_template the way goreleaser would.
 func archiveName(t *testing.T, version, goos, goarch string) string {
 	t.Helper()
-	cfg := repoFile(t, ".goreleaser.yaml")
+	archives := yamlBlock(t, repoFile(t, ".goreleaser.yaml"), "archives")
 	re := regexp.MustCompile(`(?m)^\s*name_template:\s*"([^"]+)"`)
-	m := re.FindStringSubmatch(cfg)
+	m := re.FindStringSubmatch(archives)
 	if m == nil {
 		t.Fatal("no archives.name_template in .goreleaser.yaml")
 	}
@@ -203,13 +218,9 @@ func TestInstallScriptCoversTheSamePlatformsAsTheFormula(t *testing.T) {
 // version-specific fields cannot be real before the release, but everything
 // else can be — and is checked here against the config that generates it.
 func TestInRepoFormulaMatchesTheGoreleaserBrewsBlock(t *testing.T) {
-	cfg := repoFile(t, ".goreleaser.yaml")
+	brews := yamlBlock(t, repoFile(t, ".goreleaser.yaml"), "brews")
 	formula := repoFile(t, "Formula/claude-readout.rb")
 
-	brews := cfg[strings.Index(cfg, "\nbrews:"):]
-	if i := strings.Index(brews[1:], "\nscoops:"); i >= 0 {
-		brews = brews[:i]
-	}
 	for key, ruby := range map[string]string{
 		"description": `desc "%s"`,
 		"homepage":    `homepage "%s"`,
@@ -257,15 +268,15 @@ func TestInRepoFormulaMatchesTheGoreleaserBrewsBlock(t *testing.T) {
 // serves claude-hibernate. Nothing here may ever name, or write outside of,
 // that one file.
 func TestReleaseFlowOnlyEverAddsToTheTap(t *testing.T) {
-	cfg := repoFile(t, ".goreleaser.yaml")
+	brews := yamlBlock(t, repoFile(t, ".goreleaser.yaml"), "brews")
 	for _, want := range []string{
 		"name: homebrew-tap",
 		"owner: SteveVitali",
 		"directory: Formula",
 		"name: claude-readout",
 	} {
-		if !strings.Contains(cfg, want) {
-			t.Errorf(".goreleaser.yaml is missing %q", want)
+		if !strings.Contains(brews, want) {
+			t.Errorf(".goreleaser.yaml's brews block is missing %q", want)
 		}
 	}
 	for _, file := range []string{".goreleaser.yaml", ".github/workflows/release.yml", "install.sh"} {
@@ -287,6 +298,12 @@ func TestCIRunsTheThreeOSMatrixAndTheBudgetGate(t *testing.T) {
 	// edit rather than a benchmark nobody reads.
 	if !strings.Contains(ci, "TestRenderP99") {
 		t.Error("ci.yml does not run the p99 render gate (TestRenderP99)")
+	}
+	// Windows is advisory while its portability work is outstanding. Pinning
+	// *which* runner is advisory means the day someone makes ubuntu or macOS
+	// non-blocking, a test says so.
+	if !strings.Contains(ci, "continue-on-error: ${{ matrix.os == 'windows-latest' }}") {
+		t.Error("ci.yml: only windows-latest may be advisory")
 	}
 	if !strings.Contains(ci, "release-check.sh") {
 		t.Error("ci.yml does not rehearse the release (scripts/release-check.sh)")

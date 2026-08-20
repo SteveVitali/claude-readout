@@ -1,0 +1,12 @@
+# Git must not rewrite bytes on the way in or out.
+#
+# The 112-case golden corpus is a byte-for-byte oracle: a Windows checkout with
+# the default autocrlf turns every LF in testdata/golden into CRLF, and the
+# golden parser then cannot even find its `---` separator. The fixture fonts and
+# the release archives are binary for the same reason. Nothing in this repo
+# wants line-ending translation, so nothing gets it.
+* -text
+
+*.ttf binary
+*.ttc binary
+*.otf binary
