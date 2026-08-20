@@ -3,6 +3,9 @@ package caps
 import (
 	"os"
 	"strconv"
+	"strings"
+
+	"github.com/SteveVitali/claude-readout/internal/paint"
 )
 
 // Environment overrides, one per capability axis. They are the rung directly
@@ -42,52 +45,112 @@ const (
 	WidthFromDefault WidthSource = "default"
 )
 
+// Options is everything the ladders are allowed to consult.
+//
+// Cache is the interesting one: it is how the background probe's answer
+// reaches a process that has no terminal to probe with, which is every
+// invocation of `render` (§5.1, §6.1 rung 2).
+type Options struct {
+	Env  Env
+	Home string
+	// Cache stores the probed background colour (§6.1 rung 2). nil is a cache
+	// that always misses.
+	Cache Store
+	// ReadFile reads a terminal's configuration file. Injected so the whole of
+	// §6.1 rung 4 — including F1 — is testable on any OS without touching the
+	// developer's own preferences.
+	ReadFile func(string) ([]byte, error)
+}
+
+func (o Options) readFile(path string) ([]byte, error) {
+	if o.ReadFile != nil {
+		return o.ReadFile(path)
+	}
+	return os.ReadFile(path)
+}
+
 // Detection is Caps plus the provenance doctor needs to explain itself.
 type Detection struct {
 	Caps
-	WidthSource WidthSource
+	WidthSource      WidthSource
+	AppearanceSource AppearanceSource
+	DepthSource      DepthSource
+	// Background is the terminal's measured background colour, when a rung
+	// produced one. nil when the appearance was inferred from something
+	// coarser than a colour, or defaulted.
+	Background *paint.RGB
+	// Multiplexer names tmux or screen when the session is inside one. §7.2
+	// makes it the known-hard case for the background probe, and `doctor` is
+	// required to say so and to recommend pinning appearance in config.
+	Multiplexer string
 	// NoColorForced records that NO_COLOR was present in the environment.
 	// It is kept because NO_COLOR is the one signal a configured pin may not
 	// override (§6.2 rung 1), so Apply has to know it was the reason.
 	NoColorForced bool
 }
 
-// Detect walks the ladders that do not need a tty or a font file.
+// Detect walks every ladder §6 defines, as far as the given Options allow.
 //
 // Config is the highest rung of every ladder (§6), and is layered on top of
 // this result by the caller once a config file exists.
-func Detect(env Env) Detection {
+func Detect(o Options) Detection {
+	if o.Env == nil {
+		o.Env = OSEnv
+	}
 	d := Detection{Caps: Default(), WidthSource: WidthFromDefault}
+	d.Multiplexer, _ = Multiplexer(o.Env)
 
 	// §6.2 rung 1. NO_COLOR is absolute: any value, including the empty
 	// string, and it outranks every other signal including an explicit
 	// colour_depth. That is the standard, and it is not negotiable.
-	if _, ok := env("NO_COLOR"); ok {
-		d.Depth, d.NoColorForced = NoColor, true
+	if _, ok := o.Env("NO_COLOR"); ok {
+		d.Depth, d.DepthSource, d.NoColorForced = NoColor, DepthFromNoColor, true
+	} else {
+		d.Depth, d.DepthSource = detectDepth(o.Env)
 	}
 
-	// The environment rung of each axis. The runtime probes below them — OSC
-	// 11 for the background, COLORTERM/TERM for the depth, the font's cmap for
-	// the glyph tier — land with the capability work; an explicit override
-	// already outranks all of them.
-	if v, ok := env(EnvTheme); ok {
+	d.Appearance, d.AppearanceSource, d.Background = o.detectAppearance()
+
+	// The environment rung of each axis sits directly below a config pin and
+	// above every probe, so it is applied last.
+	if v, ok := o.Env(EnvTheme); ok {
 		if a, ok := ParseAppearance(v); ok {
-			d.Appearance = a
+			d.Appearance, d.AppearanceSource, d.Background = a, AppearanceFromEnv, nil
 		}
 	}
-	if v, ok := env(EnvColorDepth); ok {
+	if v, ok := o.Env(EnvColorDepth); ok {
 		if dep, ok := ParseDepth(v); ok && !d.NoColorForced {
-			d.Depth = dep
+			d.Depth, d.DepthSource = dep, DepthFromEnv
 		}
 	}
-	if v, ok := env(EnvGlyphs); ok {
+	if v, ok := o.Env(EnvGlyphs); ok {
 		if t, ok := ParseTier(v); ok {
 			d.Tier = t
 		}
 	}
 
-	d.Width, d.WidthSource = detectWidth(env)
+	d.Width, d.WidthSource = detectWidth(o.Env)
 	return d
+}
+
+// Multiplexer reports tmux or screen, which §7.2 singles out because OSC 11
+// may be swallowed there or answered by the multiplexer rather than by the
+// terminal it is running in.
+func Multiplexer(env Env) (string, bool) {
+	if _, ok := env("TMUX"); ok {
+		return "tmux", true
+	}
+	if v, ok := env("STY"); ok && v != "" {
+		return "screen", true
+	}
+	term, _ := env("TERM")
+	switch {
+	case strings.HasPrefix(term, "tmux"):
+		return "tmux", true
+	case strings.HasPrefix(term, "screen"):
+		return "screen", true
+	}
+	return "", false
 }
 
 func detectWidth(env Env) (int, WidthSource) {
@@ -134,10 +197,10 @@ type Override struct {
 // doctor can still say which rung answered.
 func (d Detection) Apply(o Override) Detection {
 	if a, ok := ParseAppearance(o.Appearance); ok {
-		d.Appearance = a
+		d.Appearance, d.AppearanceSource, d.Background = a, AppearanceFromConfig, nil
 	}
 	if dep, ok := ParseDepth(o.Depth); ok && !d.NoColorForced {
-		d.Depth = dep
+		d.Depth, d.DepthSource = dep, DepthFromConfig
 	}
 	if t, ok := ParseTier(o.Tier); ok {
 		d.Tier = t

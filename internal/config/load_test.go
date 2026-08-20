@@ -197,7 +197,7 @@ func TestCapabilityAxesArePinnedByConfig(t *testing.T) {
 		compose := func(t *testing.T, f *fixture) caps.Detection {
 			t.Helper()
 			r, _ := f.load()
-			return caps.Detect(env(f.kv)).Apply(r.Override())
+			return caps.Detect(caps.Options{Env: env(f.kv)}).Apply(r.Override())
 		}
 		t.Run(tc.name+" pinned in config beats the environment", func(t *testing.T) {
 			f := newFixture(t).user(tc.body).setenv(tc.envKey, tc.envVal)
@@ -221,7 +221,7 @@ func TestNoColorOutranksConfiguredDepth(t *testing.T) {
 	for _, value := range []string{"", "0", "false", "1"} {
 		r, _ := newFixture(t).user("[theme]\ncolor_depth = \"truecolor\"\n").
 			setenv("NO_COLOR", value).load()
-		got := caps.Detect(env(map[string]string{"NO_COLOR": value})).Apply(r.Override())
+		got := caps.Detect(caps.Options{Env: env(map[string]string{"NO_COLOR": value})}).Apply(r.Override())
 		if got.Depth != caps.NoColor {
 			t.Errorf("NO_COLOR=%q with color_depth=truecolor gave depth %q, want %q",
 				value, got.Depth, caps.NoColor)

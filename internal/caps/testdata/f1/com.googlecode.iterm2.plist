@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  F1, transcribed verbatim from the machine the bug happened on.
+
+  The profile carries three background colours. "Background Color" is the
+  light-mode one and it is very nearly white; "Background Color (Dark)" is the
+  one on the screen while macOS is in dark mode. Reading the first key gave
+  "light" for a terminal that was black, and that is the failure §6.1's ladder
+  exists to prevent.
+
+  Only the keys the detector reads are kept; the real file has several hundred
+  more.
+-->
+<plist version="1.0">
+<dict>
+	<key>Default Bookmark Guid</key>
+	<string>0C998BDB-BC48-4F59-AC8F-A110C238E988</string>
+	<key>New Bookmarks</key>
+	<array>
+		<dict>
+			<key>Guid</key>
+			<string>0C998BDB-BC48-4F59-AC8F-A110C238E988</string>
+			<key>Name</key>
+			<string>Default</string>
+			<key>Use Separate Colors for Light and Dark Mode</key>
+			<true/>
+			<key>Background Color</key>
+			<dict>
+				<key>Alpha Component</key>
+				<real>1</real>
+				<key>Blue Component</key>
+				<real>0.97999999999999998</real>
+				<key>Color Space</key>
+				<string>sRGB</string>
+				<key>Green Component</key>
+				<real>0.97999999999999998</real>
+				<key>Red Component</key>
+				<real>0.97999999999999998</real>
+			</dict>
+			<key>Background Color (Dark)</key>
+			<dict>
+				<key>Alpha Component</key>
+				<real>1</real>
+				<key>Blue Component</key>
+				<real>0.12103271484375</real>
+				<key>Color Space</key>
+				<string>sRGB</string>
+				<key>Green Component</key>
+				<real>0.099111050367355347</real>
+				<key>Red Component</key>
+				<real>0.0806884765625</real>
+			</dict>
+			<key>Background Color (Light)</key>
+			<dict>
+				<key>Alpha Component</key>
+				<real>1</real>
+				<key>Blue Component</key>
+				<real>0.97999999999999998</real>
+				<key>Color Space</key>
+				<string>sRGB</string>
+				<key>Green Component</key>
+				<real>0.97999999999999998</real>
+				<key>Red Component</key>
+				<real>0.97999999999999998</real>
+			</dict>
+		</dict>
+		<dict>
+			<key>Guid</key>
+			<string>9F1B4E22-0000-4000-8000-000000000002</string>
+			<key>Name</key>
+			<string>Solarized Light</string>
+			<key>Background Color</key>
+			<dict>
+				<key>Alpha Component</key>
+				<real>1</real>
+				<key>Blue Component</key>
+				<real>0.86274509803921573</real>
+				<key>Green Component</key>
+				<real>0.92156862745098034</real>
+				<key>Red Component</key>
+				<real>0.99215686274509807</real>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -29,6 +29,9 @@ type deps struct {
 	readGit  func(git.Request) git.State
 	renewal  func(home string, now time.Time) *int
 	commands segment.Commands
+	// capsCache is the store the background probe's answer was written to
+	// (§6.1 rung 2). render can only read it: it has no tty to probe with.
+	capsCache caps.Store
 	// sweep tidies the cache. It runs after the line has been written, never
 	// before: housekeeping is not worth a frame of latency.
 	sweep      func()
@@ -50,6 +53,7 @@ func osDeps(g *globals) deps {
 		readGit:    git.Reader{Cache: store}.Read,
 		renewal:    claudeconf.Reader{Cache: store}.Days,
 		commands:   segment.Runner{Cache: store},
+		capsCache:  store,
 		sweep:      func() { store.SweepDaily(cache.DefaultMaxAge) },
 		noColor:    g.noColor,
 		configPath: g.configPath,
@@ -125,7 +129,13 @@ func renderLine(stdin io.Reader, d deps) (line string) {
 		ProjectDir: cwd,
 		NoColor:    d.noColor,
 	})
-	detected := caps.Detect(d.env).Apply(cfg.Override())
+	// render has no tty, so Probe stays nil: §6.1's best rung is reached here
+	// only through the cache that `doctor`, `init` and `theme probe` fill.
+	detected := caps.Detect(caps.Options{
+		Env:   d.env,
+		Home:  d.home,
+		Cache: d.capsCache,
+	}).Apply(cfg.Override())
 
 	// The readers are guarded rather than assumed: a missing one costs a
 	// segment, where a nil call would cost the whole line.

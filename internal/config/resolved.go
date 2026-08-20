@@ -83,7 +83,7 @@ func (r Resolved) Style(c caps.Caps) segment.Style {
 	return segment.Style{
 		Caps:        c,
 		Palette:     theme.For(c.Appearance),
-		Painter:     paint.Painter{Enabled: c.Depth != caps.NoColor},
+		Painter:     paint.Painter{Mode: c.Depth.PaintMode()},
 		Meter:       r.Meter,
 		JitterGuard: r.Layout.JitterGuard,
 	}
