@@ -67,3 +67,22 @@ func ParseAppearance(s string) (Appearance, bool) {
 	}
 	return "", false
 }
+
+// ParseDepth accepts the spellings §8's `color_depth` uses. "auto" and any
+// unrecognised value leave the caller's default in place.
+func ParseDepth(s string) (Depth, bool) {
+	switch Depth(s) {
+	case TrueColor, Depth256, Depth16, NoColor:
+		return Depth(s), true
+	}
+	return "", false
+}
+
+// ParseTier accepts the spellings §8's `glyphs` uses.
+func ParseTier(s string) (Tier, bool) {
+	switch Tier(s) {
+	case ASCII, Unicode, Extended, NerdFont:
+		return Tier(s), true
+	}
+	return "", false
+}

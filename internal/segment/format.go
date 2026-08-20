@@ -50,10 +50,11 @@ func capitalize(s string) string {
 	return string(unicode.ToUpper(r[0])) + strings.ToLower(string(r[1:]))
 }
 
-// shortPath contracts the home directory to ~ and, once the result is too
-// long, keeps only the first and last components. home is an argument rather
-// than an environment read so the layout is reproducible off this machine.
-func shortPath(cwd, home string) string {
+// shortPath contracts the home directory to ~ and, once the result is longer
+// than budget, keeps only the first and last components. home is an argument
+// rather than an environment read so the layout is reproducible off this
+// machine.
+func shortPath(cwd, home string, budget int) string {
 	disp := cwd
 	if home != "" && strings.HasPrefix(cwd, home) {
 		disp = "~" + cwd[len(home):]
@@ -68,7 +69,7 @@ func shortPath(cwd, home string) string {
 	if strings.HasPrefix(disp, "~") {
 		lead = ""
 	}
-	if len(segs) > 2 && utf8.RuneCountInString(lead+strings.Join(segs, "/")) > PathBudget {
+	if len(segs) > 2 && utf8.RuneCountInString(lead+strings.Join(segs, "/")) > budget {
 		segs = []string{segs[0], Ellipsis, segs[len(segs)-1]}
 	}
 	return lead + strings.Join(segs, "/")
@@ -103,9 +104,13 @@ func compactTime(seconds float64) string {
 
 // pctDigits is right-aligned to four columns so the line never twitches
 // sideways as a number crosses 10% or 100% (§13 rule 5). A line that dances is
-// a line you stop trusting at a glance.
-func pctDigits(pct float64) string {
+// a line you stop trusting at a glance. Turning [layout] jitter_guard off buys
+// back up to three columns and pays for them in exactly that twitch.
+func (st Style) pctDigits(pct float64) string {
 	s := strconv.Itoa(paint.RoundToEven(pct)) + "%"
+	if !st.JitterGuard {
+		return s
+	}
 	for utf8.RuneCountInString(s) < 4 {
 		s = " " + s
 	}

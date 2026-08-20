@@ -5,12 +5,11 @@ package render
 
 import (
 	"github.com/SteveVitali/claude-readout/internal/caps"
+	"github.com/SteveVitali/claude-readout/internal/config"
 	"github.com/SteveVitali/claude-readout/internal/git"
 	"github.com/SteveVitali/claude-readout/internal/layout"
-	"github.com/SteveVitali/claude-readout/internal/paint"
 	"github.com/SteveVitali/claude-readout/internal/schema"
 	"github.com/SteveVitali/claude-readout/internal/segment"
-	"github.com/SteveVitali/claude-readout/internal/theme"
 )
 
 // Input is everything the line is a function of. Nothing in here is read from
@@ -29,15 +28,18 @@ type Input struct {
 	Caps caps.Caps
 	// Padding is the host's statusLine.padding, subtracted from the budget.
 	Padding int
+	// Config is the resolved configuration (§8). Its zero value means the
+	// built-in defaults, so a caller that has no config layer — a test, a
+	// benchmark — still renders the reference line rather than a blank one.
+	Config config.Resolved
 }
 
 // Line renders the status line. It never returns a string containing a
 // newline: wrapping is the one unrecoverable visual failure.
 func Line(in Input) string {
-	style := segment.Style{
-		Caps:    in.Caps,
-		Palette: theme.For(in.Caps.Appearance),
-		Painter: paint.Painter{Enabled: in.Caps.Depth != caps.NoColor},
+	cfg := in.Config
+	if cfg.Preset == "" {
+		cfg = config.Default()
 	}
 	segs := segment.Build(segment.Sources{
 		Payload: in.Payload,
@@ -45,6 +47,7 @@ func Line(in Input) string {
 		Renewal: in.Renewal,
 		Now:     in.Now,
 		Home:    in.Home,
-	}, style)
-	return layout.Join(layout.Fit(segs, layout.Budget(in.Caps.Width, in.Padding)))
+	}, cfg.Style(in.Caps), cfg.Segments)
+	opts := cfg.LayoutOptions()
+	return layout.Join(layout.Fit(segs, layout.Budget(in.Caps.Width, in.Padding), opts), opts)
 }
