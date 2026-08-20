@@ -61,6 +61,20 @@ type Result struct {
 	Err string `json:"err,omitempty"`
 }
 
+// DecodeResult reads a cached run back.
+//
+// It is exported for `doctor`, which reports what each custom segment cost
+// without re-running it: §8 promises the report, and a diagnostic that shelled
+// out to the user's own commands to produce it would be measuring a run it had
+// caused rather than the runs the status line actually makes.
+func DecodeResult(data []byte) (Result, bool) {
+	var r Result
+	if json.Unmarshal(data, &r) != nil {
+		return Result{}, false
+	}
+	return r, true
+}
+
 // Budget limits. maxOutput bounds what a command can make us read; maxErr
 // bounds what we keep to explain a failure.
 const (

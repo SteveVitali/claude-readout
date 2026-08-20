@@ -78,6 +78,12 @@ type Options struct {
 	// means the real one (OSRun). It is only ever reached from MeasureTier,
 	// which is not on render's path, so no render forks anything.
 	Run func(timeout time.Duration, name string, args ...string) (string, error)
+	// TTYWidth is §6.4 rung 4: the terminal this process is attached to, if
+	// it has one. nil means the real ioctl on the controlling terminal, which
+	// is all `render` can reach. A command that has a terminal of its own —
+	// `doctor` — passes that instead, which is a strictly better answer and
+	// is why the rung is a seam rather than a syscall in place.
+	TTYWidth func() (int, bool)
 }
 
 func (o Options) readFile(path string) ([]byte, error) {
@@ -149,7 +155,7 @@ func Detect(o Options) Detection {
 		}
 	}
 
-	d.Width, d.WidthSource = detectWidth(o.Env)
+	d.Width, d.WidthSource = o.detectWidth()
 	return d
 }
 
@@ -173,7 +179,7 @@ func Multiplexer(env Env) (string, bool) {
 	return "", false
 }
 
-func detectWidth(env Env) (int, WidthSource) {
+func (o Options) detectWidth() (int, WidthSource) {
 	for _, r := range []struct {
 		key    string
 		source WidthSource
@@ -181,7 +187,7 @@ func detectWidth(env Env) (int, WidthSource) {
 		{EnvWidth, WidthFromEnv},
 		{"COLUMNS", WidthFromColumns},
 	} {
-		if v, ok := env(r.key); ok {
+		if v, ok := o.Env(r.key); ok {
 			if n, err := strconv.Atoi(v); err == nil && n > 0 {
 				return n, r.source
 			}
@@ -189,7 +195,11 @@ func detectWidth(env Env) (int, WidthSource) {
 	}
 	// render is not attached to a tty, so os.Stdout cannot be measured — but
 	// /dev/tty is sometimes still reachable from the host that spawned us.
-	if n, ok := ttyWidth(); ok && n > 0 {
+	measure := o.TTYWidth
+	if measure == nil {
+		measure = ttyWidth
+	}
+	if n, ok := measure(); ok && n > 0 {
 		return n, WidthFromIoctl
 	}
 	return DefaultWidth, WidthFromDefault
