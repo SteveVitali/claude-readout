@@ -1,0 +1,157 @@
+# GoReleaser — the release machinery for claude-readout (SPEC §12.2).
+#
+# Rehearse locally with `goreleaser release --snapshot --clean`; that builds the
+# six §7.1 targets, renders every package manifest into `dist/`, and publishes
+# nothing. The real release is `.github/workflows/release.yml`, on a tag.
+#
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+project_name: claude-readout
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: claude-readout
+    main: ./cmd/claude-readout
+    binary: claude-readout
+    # SPEC §4/§13: static, reproducible, no local paths in the binary.
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .FullCommit }}
+      - -X main.date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    # SPEC §7.1: exactly six targets. install.sh and Formula/claude-readout.rb
+    # both enumerate this same matrix; internal/distcheck asserts they agree.
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: claude-readout
+    ids: [claude-readout]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot-{{ .ShortCommit }}"
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
+      - Merge pull request
+      - Merge branch
+
+release:
+  github:
+    owner: SteveVitali
+    name: claude-readout
+  prerelease: auto
+  footer: |
+    ---
+    Community project. Not affiliated with or endorsed by Anthropic.
+
+# --- Homebrew ----------------------------------------------------------------
+#
+# `brews:` is deprecated in favour of `homebrew_casks:`, and this is a
+# deliberate, temporary exception (deprecated options are only removed on a
+# GoReleaser major, so this is safe for v0.1.x):
+#
+#   * Casks are macOS-only in practice, and this tool ships linux/{amd64,arm64}.
+#     A binary formula installs on Linuxbrew; a cask does not.
+#   * Casks quarantine unsigned binaries, so a cask would need an `xattr -dr`
+#     post-install hook. These binaries are unsigned by design (no paid
+#     developer account is on the critical path for a status line).
+#   * SPEC §12.2 and the tap's own layout pin `Formula/`, alongside
+#     `claude-hibernate.rb`. Casks live in `Casks/`.
+#
+# Revisit before GoReleaser v3, which is where deprecated options are removed.
+
+brews:
+  - name: claude-readout
+    ids: [claude-readout]
+    repository:
+      owner: SteveVitali
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Formula
+    homepage: https://github.com/SteveVitali/claude-readout
+    description: Terminal-aware status line for Claude Code
+    license: MIT
+    # Never publish a formula for a prerelease tag.
+    skip_upload: auto
+    install: |
+      bin.install "claude-readout"
+    test: |
+      system "#{bin}/claude-readout", "version"
+
+# --- Windows package managers -------------------------------------------------
+#
+# Both manifests are rendered on every run (so a template error fails the
+# release rehearsal rather than the release) but neither is published: the
+# destinations do not exist yet, and no publish token is configured for them —
+# deliberately, because an unresolvable `{{ .Env.* }}` is a good way to fail a
+# real release for a channel nobody is using. To turn one on: create the
+# destination (`SteveVitali/scoop-bucket`, or a fork of `microsoft/winget-pkgs`),
+# add its `token:` under `repository:`, and set `skip_upload: auto`.
+
+scoops:
+  - name: claude-readout
+    ids: [claude-readout]
+    repository:
+      owner: SteveVitali
+      name: scoop-bucket
+      branch: main
+    homepage: https://github.com/SteveVitali/claude-readout
+    description: Terminal-aware status line for Claude Code
+    license: MIT
+    skip_upload: true
+
+winget:
+  - name: claude-readout
+    package_identifier: SteveVitali.claude-readout
+    publisher: SteveVitali
+    publisher_url: https://github.com/SteveVitali
+    author: Steve Vitali
+    ids: [claude-readout]
+    repository:
+      owner: SteveVitali
+      name: winget-pkgs
+      branch: "claude-readout-{{ .Version }}"
+      pull_request:
+        enabled: true
+        draft: true
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
+    homepage: https://github.com/SteveVitali/claude-readout
+    short_description: Terminal-aware status line for Claude Code
+    description: |
+      A status line for Claude Code that detects the terminal's real background
+      and the font's real glyph coverage, then renders correctly on both.
+    license: MIT
+    license_url: https://github.com/SteveVitali/claude-readout/blob/main/LICENSE
+    copyright: Steve Vitali
+    skip_upload: true
