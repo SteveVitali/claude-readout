@@ -53,8 +53,9 @@ func capitalize(s string) string {
 // shortPath contracts the home directory to ~ and, once the result is longer
 // than budget, keeps only the first and last components. home is an argument
 // rather than an environment read so the layout is reproducible off this
-// machine.
-func shortPath(cwd, home string, budget int) string {
+// machine, and the ellipsis is one so that a tier whose font has no U+2026
+// still gets an elided path rather than a box.
+func shortPath(cwd, home string, budget int, ellipsis string) string {
 	disp := cwd
 	if home != "" && strings.HasPrefix(cwd, home) {
 		disp = "~" + cwd[len(home):]
@@ -70,7 +71,7 @@ func shortPath(cwd, home string, budget int) string {
 		lead = ""
 	}
 	if len(segs) > 2 && utf8.RuneCountInString(lead+strings.Join(segs, "/")) > budget {
-		segs = []string{segs[0], Ellipsis, segs[len(segs)-1]}
+		segs = []string{segs[0], ellipsis, segs[len(segs)-1]}
 	}
 	return lead + strings.Join(segs, "/")
 }

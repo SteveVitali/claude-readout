@@ -72,9 +72,10 @@ func (r Resolved) Override() caps.Override {
 	}
 }
 
-// LayoutOptions is the fitter's half of `[layout]`.
-func (r Resolved) LayoutOptions() layout.Options {
-	return layout.Options{ZoneDivider: r.Layout.ZoneDivider}
+// LayoutOptions is the fitter's half of `[layout]`, plus the glyph tier the
+// divider and the truncation marker are drawn from.
+func (r Resolved) LayoutOptions(c caps.Caps) layout.Options {
+	return layout.Options{ZoneDivider: r.Layout.ZoneDivider, Tier: c.Tier}
 }
 
 // Style is the painter's half: the palette for the resolved appearance, the
