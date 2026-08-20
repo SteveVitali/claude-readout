@@ -1,0 +1,39 @@
+{
+  "context_window": {
+    "context_window_size": 200000,
+    "total_input_tokens": 90000,
+    "used_percentage": 45
+  },
+  "cost": {
+    "total_cost_usd": 1.2437,
+    "total_lines_added": 156,
+    "total_lines_removed": 23
+  },
+  "cwd": "/home/user/demo-project",
+  "effort": {
+    "level": "high"
+  },
+  "fast_mode": false,
+  "model": {
+    "display_name": "Sonnet",
+    "id": "claude-sonnet-4-5-20250929"
+  },
+  "rate_limits": {
+    "five_hour": {
+      "resets_at": 1787208040,
+      "used_percentage": 23.5
+    },
+    "seven_day": {
+      "resets_at": 1787480000,
+      "used_percentage": 41.2
+    }
+  },
+  "session_id": "corpus",
+  "version": "2.1.228",
+  "workspace": {
+    "current_dir": "/home/user/demo-project",
+    "repo": {
+      "name": "demo-project"
+    }
+  }
+}
