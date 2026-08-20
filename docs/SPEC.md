@@ -1,10 +1,14 @@
 # claude-readout — design and implementation specification
 
-**Status:** proposal, pre-implementation. Nothing in this document has been
-built. No repository has been created and `SteveVitali/homebrew-tap` has not
-been touched.
+**Status:** built, and trimmed to what ships in v0.1.0. This is the design
+document and the reasoning behind each decision; where the implementation
+deviates from the original proposal the deviation is recorded inline rather
+than edited away. Anything scoped to a later version is marked **v0.2** and is
+not in the binary.
 
-**Companion:** `LEDGER.md` in this directory tracks requirement coverage.
+**Companions:** [`../README.md`](../README.md) for the user-facing overview,
+[`CAPABILITIES.md`](CAPABILITIES.md) for the terminal and font matrix, and
+[`../CONTRIBUTING.md`](../CONTRIBUTING.md) for the code walkthrough.
 
 ---
 
@@ -150,16 +154,23 @@ Invoked on every UI event and on `refreshInterval`. Design consequences:
   produce a degraded line or empty output, never a stack trace in the footer.
   `render` is wrapped in a top-level recover.
 - **Never wrap.** Wrapping is the one unrecoverable visual failure; the fitter
-  (§7.3) treats the width budget as inviolable.
+  (§13.1) treats the width budget as inviolable.
 
 ### 5.2 Pipeline
 
 ```
 stdin JSON ─┐
 env + caps  ├─> Model ─> Segment build ─> Fitter ─> Painter ─> stdout
-config      ┘            (§7.1)          (§7.3)    (§7.4)
+config      ┘            (§8)             (§13.1)   (§13)
 git (cached)
 ```
+
+**Deviation, recorded.** The proposal cited sections 7.3 and 7.4 for the
+fitter and the painter. §7 is the cross-platform matrix and has no such
+subsections; the fitter is §13.1 and the painter is the design system of §13.
+The same slip put a reference to a section 7.5 in §8, where §13 rule 5 was
+meant. A test in `internal/docscheck` now resolves every section reference in
+this document against its own headings, so a fourth one cannot survive.
 
 Each stage is pure and separately testable. `Painter` is the only stage that
 knows about ANSI, which is what makes golden-file testing across capability
@@ -175,10 +186,21 @@ internal/config/           TOML load, merge, validate, defaults
 internal/segment/          segment implementations + registry
 internal/layout/           zones, groups, ranks, the fitter
 internal/paint/            colour models, quantisation, ANSI emission
-internal/theme/            built-in palettes + user themes
-internal/git/              one-shot porcelain=v2 reader + cache
+internal/theme/            built-in palettes
+internal/git/              one-shot porcelain=v2 reader
+internal/cache/            the TTL'd cache every external answer goes through
+internal/claudeconf/       ~/.claude.json (the renewal date)
+internal/claudecode/       ~/.claude/settings.json — reading and patching
+internal/fileedit/         atomic, backed-up file edits; path display
 internal/doctor/           diagnosis and remediation advice
-internal/configure/        bubbletea TUI (build tag `tui`)
+internal/setup/            what `init` does
+internal/preview/          what `preview` draws
+internal/sample/           the built-in sample sessions
+internal/render/           the composed pipeline + the golden corpus
+internal/corpus/           the frozen 112-case oracle, as data
+internal/distcheck/        tests that keep the release artefacts agreeing
+internal/docscheck/        tests that keep the docs agreeing with the program
+internal/configure/        v0.2 — bubbletea TUI (build tag `tui`); not shipped
 ```
 
 ## 6. Capability detection — the core of the product
@@ -195,9 +217,10 @@ Ladder, first hit wins:
 2. **OSC 11 query.** Write `ESC ] 11 ; ? BEL` to the tty, read
    `ESC ] 11 ; rgb:RRRR/GGGG/BBBB`, compute relative luminance.
    Only possible when a tty is available — which `render` does *not* have.
-   So this runs in `doctor`/`init`/`theme --probe` and **caches the answer**;
-   `render` consumes the cache. This is the highest-fidelity signal and the
-   reason the configurator is not optional garnish.
+   So this runs in `doctor`, `init` and `theme probe` and **caches the answer**
+   (for 24 hours); `render` consumes the cache. This is the highest-fidelity
+   signal, and the reason the commands a user runs by hand are not optional
+   garnish: they are how the hot path gets a real answer.
 3. `COLORFGBG`. Trailing field is the background index; `7` and `9–15` are
    light, everything else dark. Coarse, set by a minority of terminals, and
    **empirically correct when iTerm's own config file was wrong**.
@@ -287,10 +310,10 @@ fix.
 | Terminal.app | OSC 11 ✗ · plist | 256 | no OSC 11 reply; plist path required |
 | Alacritty | OSC 11 ✓ · `alacritty.toml` | truecolor | |
 | kitty | OSC 11 ✓ · `kitty.conf` | truecolor | sets `COLORTERM` |
-| WezTerm | OSC 11 ✓ · `.wezterm.lua` (not parsed) | truecolor | OSC 11 or explicit config |
+| WezTerm | OSC 11 ✓ · `.wezterm.lua` **not parsed** | truecolor | it is a program, not a config file; running a user's Lua to learn a colour is not a trade this makes |
 | Ghostty | OSC 11 ✓ · `config` | truecolor | |
-| VS Code integrated | OSC 11 ✓ | truecolor | `TERM_PROGRAM=vscode`; theme via OSC only |
-| Windows Terminal | OSC 11 ✓ · `settings.json` | truecolor | |
+| VS Code integrated | OSC 11 ✓ | truecolor | `TERM_PROGRAM=vscode`; theme via OSC only. `terminal.integrated.fontFamily` **not read** — the font falls back to the platform default |
+| Windows Terminal | OSC 11 ✓ · `settings.json` **font only** | truecolor | the font face is read; resolving a *colour scheme* name through its theme tables is the one row of this table left open |
 | GNOME Terminal / Konsole | OSC 11 ✓ · `COLORFGBG` (Konsole) | truecolor | |
 | tmux / screen | OSC 11 **passthrough-dependent** | inherits | see below |
 | Linux console, `TERM=dumb` | none | 16 / none | `ascii` tier |
@@ -313,14 +336,15 @@ preset = "default"            # default | compact | minimal | powerline | ascii
 
 [theme]
 appearance  = "auto"          # auto | light | dark
-palette     = "primer"        # primer | solarized | nord | gruvbox | mono | <user>
+palette     = "primer"        # v0.1 ships "primer" only; solarized | nord |
+                              # gruvbox | mono | cvd are v0.2 (§13.2)
 color_depth = "auto"          # auto | truecolor | 256 | 16 | none
 glyphs      = "auto"          # auto | ascii | unicode | extended | nerdfont
 
 [layout]
 width       = "auto"
 zone_divider = true
-jitter_guard = true           # pad numeric fields to max width; see §7.5
+jitter_guard = true           # pad numeric fields to max width; see §13 rule 5
 
 [meter]
 context_cells = 14
@@ -332,27 +356,91 @@ style         = "shade"       # shade (translucent track) | solid | rule | none
 # Segments are an ordered list. `rank` is sacrifice order under width
 # pressure — higher goes first; rank 0 is never dropped.
 [[segment]]
-kind = "model"; zone = "L"; rank = 0; show_context_size = true
+kind = "model"
+zone = "L"
+rank = 0
+show_context_size = true
+
 [[segment]]
-kind = "path";  zone = "L"; rank = 20; style = "leaf-emphasis"; max_width = 26
+kind = "path"
+zone = "L"
+rank = 20
+style = "leaf-emphasis"
+max_width = 26
+
 [[segment]]
-kind = "git";   zone = "L"; rank = 25; show = ["staged","unstaged","untracked","conflict","ahead","behind"]
+kind = "git"
+zone = "L"
+rank = 25
+show = ["staged", "unstaged", "untracked", "conflict", "ahead", "behind"]
+
 [[segment]]
-kind = "context"; zone = "R"; rank = 0; label = "ctx"
+kind = "pr"
+zone = "L"
+rank = 55
+
 [[segment]]
-kind = "cost";  zone = "R"; rank = 30
+kind = "context"
+zone = "R"
+rank = 0
+label = "ctx"
+
 [[segment]]
-kind = "rate_limit"; window = "5h"; zone = "R"; rank = 35; show_reset = true
+kind = "cost"
+zone = "R"
+rank = 30
+
 [[segment]]
-kind = "rate_limit"; window = "7d"; zone = "R"; rank = 45; show_reset = true
+kind = "rate_limit"
+zone = "R"
+rank = 35
+window = "5h"
+show_reset = true
+
+[[segment]]
+kind = "rate_limit"
+zone = "R"
+rank = 45
+window = "7d"
+show_reset = true
+
+[[segment]]
+kind = "renew"
+zone = "R"
+rank = 90
 
 # Escape hatch: anything the built-ins do not cover.
 [[segment]]
-kind = "custom"; zone = "R"; rank = 95
+kind = "custom"
+zone = "R"
+rank = 95
 command = "tmux display-message -p '#S'"
 timeout_ms = 50               # hard-killed; a slow custom segment cannot
 cache_ttl_s = 10              # stall the footer
 ```
+
+The nine `kind` values above are the whole set: `model`, `path`, `git`, `pr`,
+`context`, `cost`, `rate_limit`, `renew`, `custom`. `pr` and `renew` were not
+in the original proposal's sample and are in the shipped default line, because
+the reference implementation renders both.
+
+**Deviation, recorded.** The proposal wrote this sample with semicolons
+separating keys (`kind = "model"; zone = "L"`), which is not valid TOML. The
+form above is what the program actually reads.
+
+Environment overrides, all under one namespace so nothing collides:
+`CLAUDE_READOUT_CONFIG`, `CLAUDE_READOUT_PRESET`, `CLAUDE_READOUT_THEME`,
+`CLAUDE_READOUT_PALETTE`, `CLAUDE_READOUT_COLOR_DEPTH`, `CLAUDE_READOUT_GLYPHS`,
+`CLAUDE_READOUT_WIDTH`, `CLAUDE_READOUT_ZONE_DIVIDER`,
+`CLAUDE_READOUT_JITTER_GUARD`, `CLAUDE_READOUT_METER_STYLE` — plus `NO_COLOR`,
+which outranks all of them (§6.2 rung 1).
+
+**One refinement to the precedence rule.** The four capability axes —
+appearance, colour depth, glyph tier and width — invert the environment-over-
+config order: a value pinned in config beats the environment, because §6's rule
+is that detection is a default and never a cage, and an inherited environment
+variable is a detection signal rather than a decision. Every other key follows
+the table above.
 
 `custom` segments are the hackability contract that replaces "edit the script".
 They are sandboxed by timeout and cache, and `doctor` reports any that exceed
@@ -364,16 +452,23 @@ their budget.
 |---|---|
 | `render` | the status line; reads stdin, writes one line. The hot path |
 | `init` | detect capabilities, write config, **patch `~/.claude/settings.json`**, print the result. Idempotent; backs up settings first |
-| `configure` | interactive TUI: live preview, segment reorder, theme picker, glyph tier. The adoption feature (§14) |
+| `configure` | **v0.2, not shipped.** Interactive TUI: live preview, segment reorder, theme picker, glyph tier |
 | `doctor` | full diagnosis + remediation. The differentiator (§10) |
-| `preview` | render sample states to stdout — `--all-themes`, `--width N`, `--glyphs TIER`, `--state pressure`. Iterate without restarting Claude |
+| `preview` | render sample sessions to stdout — `--all-themes`, `--width N` (repeatable), `--glyphs TIER`, `--state NAME`. Iterate without restarting Claude |
 | `theme list \| show \| probe` | palettes; `probe` runs the OSC 11 query and caches |
 | `config path \| edit \| validate \| dump` | config management; `dump` emits the fully-resolved config |
-| `prompt zsh \| bash \| fish` | emit a matching shell prompt (§13) |
+| `prompt zsh \| bash \| fish` | **v0.2, not shipped.** Emit a matching shell prompt (§13.3) |
 | `completion <shell>` | cobra-generated |
 | `version` | version, commit, build date; `--json` |
 
-Global: `--config`, `--no-color`, `--json`, `--verbose`.
+Global: `--config`, `--no-color`.
+
+**Deviation from the proposal.** `--json` is per-command rather than
+persistent — `doctor`, `init` and `version` have it, and no other command has
+output worth serialising. `--verbose` is implemented by no command: every
+command that had a case for it prints its evidence unconditionally instead,
+which is §10's design rule applied to the whole CLI. Adding either later is
+additive.
 
 ## 10. `doctor` — the feature that earns the repo
 
@@ -443,23 +538,40 @@ docs/SPEC.md           this document, trimmed to shipped behaviour
 docs/CAPABILITIES.md   the terminal/font matrix — the citable artefact (§14)
 docs/demo.tape         VHS script
 docs/demo.gif
+scripts/demo-env.sh    the throwaway HOME the tape records against
+scripts/release-check.sh   the release rehearsal (§12.2)
 .github/workflows/ci.yml
 .github/workflows/release.yml
 .goreleaser.yaml
+.gitattributes         no line-ending translation — the corpus is a byte oracle
 Formula/claude-readout.rb    in-repo copy, as claude-hibernate does
 install.sh             curl installer, no Go required
 cmd/ internal/         §5.3
 testdata/golden/       §12.1
+reference/             the Python prototype and the frozen corpus it produced
 ```
 
 ## 12. Testing and release
 
 ### 12.1 Testing
 
-- **Golden files across the capability cross-product.** {light, dark} ×
-  {truecolor, 256, 16, none} × {ascii, unicode, extended, nerdfont} × {8 session
-  states} × {60, 85, 100, 120, 160, 200 columns}. Committed as text with ANSI
-  escaped. This is the regression net for the entire visual design.
+- **Golden files across the capability cross-product.** As built: a frozen
+  **112-case corpus** — 11 session states × {60, 85, 100, 120, 160} columns ×
+  {light, dark}, plus two `NO_COLOR` cases — transcribed from the verified
+  Python reference and reproduced **byte-for-byte**, plus 15 tier goldens and
+  12 colour-depth goldens that extend it along the two capability axes the
+  corpus itself pins. Committed as text with ANSI escaped. This is the
+  regression net for the entire visual design, and the corpus half of it is an
+  oracle rather than an output: it is never regenerated.
+- **What byte-identity actually requires.** M0's exit criterion below says
+  "byte-identical to the Python reference on golden fixtures" without naming
+  the two things that have to be held still for that to be a statement about
+  the renderer rather than about the machine: the corpus pins a frozen clock,
+  and the git and renewal readers are **stubbed** to the values captured when
+  it was generated (32 of the 112 cases render `renew 15d`, which is derived
+  from `~/.claude.json` and is not otherwise reproducible). The corpus harness
+  supplies both. Anything that reads the outside world has to arrive with a
+  seam like these, or it cannot be in a golden case at all.
 - **Width invariant, property-based.** For every generated payload and every
   width in 40..250: printed width ≤ budget, and output contains no newline.
   The Python prototype already passes the equivalent check across 604 renders.
@@ -468,7 +580,10 @@ testdata/golden/       §12.1
 - **`cmap` parser** against checked-in fixture fonts (Monaco, DejaVu, Cascadia).
 - **Benchmark gate** in CI: fail if p99 `render` exceeds 10 ms.
 - **CI matrix:** `ubuntu-latest`, `macos-latest`, `windows-latest` — the third
-  is a genuine addition over `claude-hibernate`, justified by §7.1.
+  is a genuine addition over `claude-hibernate`, justified by §7.1. All three
+  are blocking; a matrix entry that cannot fail the build proves nothing. CI
+  also cross-compiles all six release targets, runs `shellcheck`, and rehearses
+  the entire release on every pull request.
 
 ### 12.2 Release
 
@@ -496,8 +611,18 @@ tarball*. This one installs *prebuilt binaries*, so the generated formula has
 per-platform `url`/`sha256` blocks. Both styles coexist in one tap without
 issue.
 
-Install paths: `brew install SteveVitali/tap/claude-readout` ·
-`curl … | sh` · `go install` · `scoop` · `winget`.
+Install paths as built: `brew install SteveVitali/tap/claude-readout` ·
+`curl … | sh` (checksum-verified) · `go install`. The Scoop and winget
+manifests are **rendered on every release run and published on none of them**:
+the destinations do not exist yet, and a release should not depend on a channel
+nobody is using. [`../RELEASING.md`](../RELEASING.md) has the switch-on steps.
+
+**Two deviations, recorded.** GoReleaser now deprecates `brews:` in favour of
+`homebrew_casks:`; staying on `brews:` is deliberate and safe until GoReleaser
+v3, because casks are macOS-only in practice (this ships Linux binaries), casks
+quarantine unsigned binaries, and the tap's layout is `Formula/`. And the
+release workflow needs a `HOMEBREW_TAP_TOKEN` secret with `contents: write` on
+the tap — the default `GITHUB_TOKEN` cannot write to another repository.
 
 ## 13. UI/UX design system
 
@@ -549,18 +674,20 @@ columns in the common case.
 - `NO_COLOR` fully honoured; the layout is designed to read without colour,
   because bar *length* already encodes the value redundantly.
 - **Green/amber/red is the worst possible ramp for the ~8 % of men with
-  red-green deficiency.** Ship `palette = "cvd"` (blue → yellow → magenta,
-  luminance-ordered so it also survives greyscale) and surface it in
-  `configure`. Redundant length encoding means the default is not dangerous,
-  but "colourblind users get the broken version" is not acceptable for a tool
-  whose pitch is that it renders correctly for everyone.
+  red-green deficiency.** **v0.2, not shipped:** `palette = "cvd"` (blue →
+  yellow → magenta, luminance-ordered so it also survives greyscale), surfaced
+  in `configure`. Redundant length encoding means the shipped default is not
+  dangerous — the bar's length carries the value with or without colour — but
+  "colourblind users get the broken version" is not acceptable for a tool whose
+  pitch is that it renders correctly for everyone, and it is the first thing
+  after v0.1. v0.1 ships one palette, `primer`, in a light and a dark variant.
 - `ascii` tier is a complete, supported experience, not a punishment.
 
-### 13.3 Companion shell prompt
+### 13.3 Companion shell prompt — v0.2, not shipped
 
-`claude-readout prompt zsh` emits a prompt matched to the status line — same
-palette, same glyph tier, same `repo/branch` grammar — so the terminal reads as
-one surface whether or not Claude is running. Already prototyped. It reuses the
+**v0.2, not shipped.** `claude-readout prompt zsh` emits a prompt matched to
+the status line — same palette, same glyph tier, same `repo/branch` grammar —
+so the terminal reads as one surface whether or not Claude is running. Already prototyped. It reuses the
 cached capability detection rather than duplicating it, which is the payoff of
 making detection a shared, cached service.
 
@@ -571,11 +698,11 @@ Each item tied to a barrier rather than a wish.
 | Barrier | Answer |
 |---|---|
 | "It looks broken and I don't know why" | `doctor` (§10) — the wedge |
-| "Configuring it is a chore" | `configure` TUI with live preview. p10k's `configure` and ccstatusline's editor are the single most-praised feature in each; this is table stakes, not innovation |
+| "Configuring it is a chore" | **v0.2:** `configure` TUI with live preview. p10k's `configure` and ccstatusline's editor are the single most-praised feature in each; this is table stakes, not innovation. v0.1 answers it with `config edit` writing a fully-commented file in which every line is already the default, plus `config validate` and `config dump` |
 | "I have to restart Claude to see a change" | `preview --all-themes --width N` |
 | "I don't have a Nerd Font" | `unicode` tier is the *default* and is genuinely good |
 | "My terminal is light" | first-class light palette, contrast-verified |
-| "Another slow wrapper" | ~2–3 ms; published benchmark against alternatives |
+| "Another slow wrapper" | ~2–3 ms, and a p99 < 10 ms budget gated in CI. `doctor` prints the cold and warm cost on the user's own machine, which is more persuasive than a benchmark against someone else's |
 | "Will it break my setup?" | `init` backs up `settings.json`; `--dry-run`; clean uninstall |
 | Discoverability against 10 rivals | distinctive name + keyword-rich description/topics; `docs/CAPABILITIES.md` as a genuinely citable artefact — the terminal/font compatibility matrix is useful to people who never install the tool, and that is what earns links |
 | Trust | MIT; no telemetry, no network at runtime, stated plainly in the README; explicit list of every file read |
@@ -592,14 +719,14 @@ story; the status line is the artefact.
 
 ## 15. Milestones
 
-| | Scope | Exit criterion |
-|---|---|---|
-| **M0** | Port the prototype to Go: schema, segments, fitter, painter, two palettes, `render` | Byte-identical to the Python reference on golden fixtures; p99 < 10 ms |
-| **M1** | `caps` — `cmap` parser, OSC 11, `COLORFGBG`, colour depth, glyph tiers | F1 + F2 regression tests green on all three OSes |
-| **M2** | `doctor`, `init`, `preview`, TOML config | `doctor` reproduces §10 on the author's machine |
-| **M3** | GoReleaser, tap, Scoop, winget, `install.sh`, CI matrix | `brew install SteveVitali/tap/claude-readout` works clean |
-| **M4** | README, `docs/CAPABILITIES.md`, VHS demo, `SKILL.md` | v0.1.0 tagged |
-| **M5** | `configure` TUI, extra palettes, `cvd`, `prompt` | v0.2.0 |
+| | Scope | Exit criterion | Status |
+|---|---|---|---|
+| **M0** | Port the prototype to Go: schema, segments, fitter, painter, two palettes, `render` | Byte-identical to the Python reference on golden fixtures; p99 < 10 ms | **done** — 112/112 byte-identical on three OSes |
+| **M1** | `caps` — `cmap` parser, OSC 11, `COLORFGBG`, colour depth, glyph tiers | F1 + F2 regression tests green on all three OSes | **done** |
+| **M2** | `doctor`, `init`, `preview`, TOML config | `doctor` reproduces §10 on the author's machine | **done** |
+| **M3** | GoReleaser, tap, Scoop, winget, `install.sh`, CI matrix | `brew install SteveVitali/tap/claude-readout` works clean | **built and rehearsed**; the live install needs a real tag and a public repo, both of which are deliberate human decisions rather than build steps |
+| **M4** | README, `docs/CAPABILITIES.md`, VHS demo, `SKILL.md` | v0.1.0 tagged | **docs done**; the tag is the same human decision as M3 |
+| **M5** | `configure` TUI, extra palettes, `cvd`, `prompt` | v0.2.0 | not started |
 
 ## 16. Risks
 
