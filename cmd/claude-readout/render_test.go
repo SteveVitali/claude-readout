@@ -24,7 +24,7 @@ func testDeps(env map[string]string) deps {
 		home:    "/Users/stevenvitali",
 		now:     time.Unix(1787200000, 0),
 		getwd:   func() (string, error) { return "/nowhere", nil },
-		readGit: func(string, string) git.State { return git.State{} },
+		readGit: func(git.Request) git.State { return git.State{} },
 		renewal: func(string, time.Time) *int { return nil },
 	}
 }
@@ -80,7 +80,7 @@ func TestRenderLineNeverFailsLoudly(t *testing.T) {
 // A panic anywhere below the entry point produces no output, not a trace.
 func TestRenderLineRecoversFromPanic(t *testing.T) {
 	d := testDeps(nil)
-	d.readGit = func(string, string) git.State { panic("the git reader exploded") }
+	d.readGit = func(git.Request) git.State { panic("the git reader exploded") }
 	if got := renderLine(strings.NewReader(nominalPayload), d); got != "" {
 		t.Errorf("want no output after a panic, got %q", got)
 	}
@@ -137,8 +137,8 @@ func TestRenderLineAppearance(t *testing.T) {
 func TestRenderLineFallsBackToProcessDirectory(t *testing.T) {
 	var asked string
 	d := testDeps(nil)
-	d.readGit = func(cwd, _ string) git.State {
-		asked = cwd
+	d.readGit = func(req git.Request) git.State {
+		asked = req.Cwd
 		return git.State{}
 	}
 	renderLine(strings.NewReader(`{}`), d)
@@ -161,6 +161,11 @@ func TestRenderCommand(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
+			// The command under test builds its own dependencies from the
+			// process environment, and those now include a cache that is
+			// written to. Sandbox it: a test may not leave entries in the
+			// developer's real ~/.cache.
+			newSandbox(t)
 			t.Setenv("NO_COLOR", "1")
 			t.Setenv("CLAUDE_READOUT_WIDTH", "120")
 			code := run(tc.args, strings.NewReader(tc.stdin), &out, &errOut)

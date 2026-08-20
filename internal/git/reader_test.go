@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SteveVitali/claude-readout/internal/git"
@@ -99,10 +100,10 @@ func TestParseIgnoresJunk(t *testing.T) {
 // A directory that is not a repository is not an error; it renders as nothing.
 func TestReadNonRepository(t *testing.T) {
 	dir := t.TempDir()
-	if got := git.Read(dir, ""); got != (git.State{}) {
+	if got := (git.Reader{}).Read(git.Request{Cwd: dir}); got != (git.State{}) {
 		t.Errorf("Read(non-repo) = %+v, want the zero value", got)
 	}
-	if got := git.Read("", ""); got != (git.State{}) {
+	if got := (git.Reader{}).Read(git.Request{}); got != (git.State{}) {
 		t.Errorf("Read(empty cwd) = %+v, want the zero value", got)
 	}
 }
@@ -130,7 +131,7 @@ func TestReadRealRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := git.Read(dir, "")
+	got := (git.Reader{}).Read(git.Request{Cwd: dir})
 	if got.Branch != "trunk" {
 		t.Errorf("Branch = %q, want trunk", got.Branch)
 	}
@@ -142,7 +143,161 @@ func TestReadRealRepository(t *testing.T) {
 	}
 
 	// The hint is what the user calls the project, and outranks the basename.
-	if hinted := git.Read(dir, "my-project"); hinted.Repo != "my-project" {
+	if hinted := (git.Reader{}).Read(git.Request{Cwd: dir, RepoHint: "my-project"}); hinted.Repo != "my-project" {
 		t.Errorf("Repo = %q, want the hint", hinted.Repo)
+	}
+}
+
+// A repository with no commits yet reports an oid of "(initial)". The short
+// form of that is not an oid, but it is never shown either: the branch name is
+// what renders.
+func TestParseInitialCommit(t *testing.T) {
+	var s git.State
+	git.Parse("# branch.oid (initial)\n# branch.head main\n? README.md\n", &s)
+	if s.Branch != "main" {
+		t.Errorf("Branch = %q, want main", s.Branch)
+	}
+	if s.Untracked != 1 {
+		t.Errorf("Untracked = %d, want 1", s.Untracked)
+	}
+}
+
+// git writes LF, but a status read through a Windows pipe can arrive with CRLF
+// endings; a stray carriage return must not become part of a branch name.
+func TestParseTolerantOfCRLF(t *testing.T) {
+	var s git.State
+	git.Parse("# branch.oid abc1234567\r\n# branch.head main\r\n? new.go\r\n", &s)
+	if s.Branch != "main" {
+		t.Errorf("Branch = %q, want main with no carriage return", s.Branch)
+	}
+	if s.Untracked != 1 {
+		t.Errorf("Untracked = %d, want 1", s.Untracked)
+	}
+}
+
+// Every state the line can show, produced by the real git that is installed
+// rather than by a fixture of what its output looked like once. A parse fixture
+// that has drifted from the format still passes; this does not.
+func TestReadRealRepositoryEveryState(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	dir := t.TempDir()
+	git_ := func(cwd string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = cwd
+		cmd.Env = append(os.Environ(),
+			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+			"GIT_AUTHOR_NAME=T", "GIT_AUTHOR_EMAIL=t@example.com",
+			"GIT_COMMITTER_NAME=T", "GIT_COMMITTER_EMAIL=t@example.com")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// An upstream to drift from, so ahead/behind are real rather than asserted.
+	upstream := t.TempDir()
+	git_(upstream, "init", "--bare", "-b", "main")
+	git_(dir, "init", "-b", "main")
+	write("tracked.go", "one\n")
+	git_(dir, "add", ".")
+	git_(dir, "commit", "-m", "first")
+	git_(dir, "remote", "add", "origin", upstream)
+	git_(dir, "push", "-u", "origin", "main")
+
+	// One commit ahead, and one behind: another clone pushes while we sit here.
+	other := t.TempDir()
+	git_(other, "clone", upstream, ".")
+	if err := os.WriteFile(filepath.Join(other, "theirs.go"), []byte("theirs\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git_(other, "add", ".")
+	git_(other, "commit", "-m", "theirs")
+	git_(other, "push")
+
+	write("tracked.go", "two\n")
+	git_(dir, "commit", "-am", "ours")
+	git_(dir, "fetch")
+
+	write("staged.go", "s\n")
+	git_(dir, "add", "staged.go")
+	write("tracked.go", "three\n") // committed, then dirtied again: unstaged
+	write("untracked.go", "u\n")
+
+	got := (git.Reader{}).Read(git.Request{Cwd: dir})
+	if got.Branch != "main" {
+		t.Errorf("Branch = %q, want main", got.Branch)
+	}
+	if got.Ahead != 1 || got.Behind != 1 {
+		t.Errorf("drift = ahead %d behind %d, want 1 and 1", got.Ahead, got.Behind)
+	}
+	if got.Staged != 1 {
+		t.Errorf("Staged = %d, want 1", got.Staged)
+	}
+	if got.Unstaged != 1 {
+		t.Errorf("Unstaged = %d, want 1", got.Unstaged)
+	}
+	if got.Untracked != 1 {
+		t.Errorf("Untracked = %d, want 1", got.Untracked)
+	}
+	if got.Conflict != 0 {
+		t.Errorf("Conflict = %d, want 0", got.Conflict)
+	}
+
+	// A detached HEAD reports the short oid rather than "(detached)".
+	head := strings.TrimSpace(git_(dir, "rev-parse", "HEAD"))
+	git_(dir, "checkout", "--detach", head)
+	if det := (git.Reader{}).Read(git.Request{Cwd: dir}); det.Branch != head[:7] {
+		t.Errorf("detached Branch = %q, want the short oid %q", det.Branch, head[:7])
+	}
+}
+
+// A real merge conflict, counted.
+func TestReadRealRepositoryConflict(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	dir := t.TempDir()
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(),
+			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+			"GIT_AUTHOR_NAME=T", "GIT_AUTHOR_EMAIL=t@example.com",
+			"GIT_COMMITTER_NAME=T", "GIT_COMMITTER_EMAIL=t@example.com")
+		out, _ := cmd.CombinedOutput() // the merge is expected to fail
+		return string(out)
+	}
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "f.txt"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run("init", "-b", "main")
+	write("base\n")
+	run("add", ".")
+	run("commit", "-m", "base")
+	run("checkout", "-b", "side")
+	write("side\n")
+	run("commit", "-am", "side")
+	run("checkout", "main")
+	write("main\n")
+	run("commit", "-am", "main")
+	run("merge", "side")
+
+	if got := (git.Reader{}).Read(git.Request{Cwd: dir}); got.Conflict != 1 {
+		t.Errorf("Conflict = %d, want 1 (status was:\n%s)", got.Conflict, run("status", "--porcelain=v2", "--branch"))
 	}
 }

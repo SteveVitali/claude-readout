@@ -71,6 +71,11 @@ type Sources struct {
 	Now float64
 	// Home is the directory contracted to "~" in paths.
 	Home string
+	// Commands runs `custom` segments' commands (§8). nil is the pure case:
+	// custom segments render nothing and this package shells out to nothing,
+	// which is what the corpus, the property sweep and the benchmarks run
+	// with.
+	Commands Commands
 }
 
 // Style is how the pieces are painted.
