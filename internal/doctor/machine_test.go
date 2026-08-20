@@ -152,19 +152,29 @@ func fixedEnv(values map[string]string) caps.Env {
 
 // expandHome rewrites the "~/…" keys of the file map now that the home
 // directory is known.
+//
+// The keys are normalised to forward slashes, because the home they are being
+// joined onto may be a real temporary directory on whichever of §12.1's three
+// runners is executing — and a machine described half in this host's
+// separators and half in its own is a machine that answers neither.
+// slashPath is the same normalisation every lookup below applies.
 func (m *machine) expandHome() {
 	files := make(map[string]string, len(m.files))
 	for path, contents := range m.files {
 		if rest, ok := strings.CutPrefix(path, "~/"); ok {
-			path = m.home + "/" + rest
+			path = slashPath(m.home) + "/" + rest
 		}
-		files[path] = contents
+		files[slashPath(path)] = contents
 	}
 	m.files = files
 }
 
+// slashPath is filepath.ToSlash that also works on a host whose separator is
+// already "/" — which is where a *described* Windows path needs converting.
+func slashPath(path string) string { return strings.ReplaceAll(path, `\`, "/") }
+
 func (m machine) readFile(path string) ([]byte, error) {
-	contents, ok := m.files[filepath.ToSlash(path)]
+	contents, ok := m.files[slashPath(path)]
 	if !ok {
 		return nil, os.ErrNotExist
 	}
@@ -175,7 +185,7 @@ func (m machine) readFile(path string) ([]byte, error) {
 }
 
 func (m machine) readDir(dir string) ([]caps.DirEntry, error) {
-	names, ok := m.dirs[filepath.ToSlash(dir)]
+	names, ok := m.dirs[slashPath(dir)]
 	if !ok {
 		return nil, os.ErrNotExist
 	}
@@ -187,10 +197,10 @@ func (m machine) readDir(dir string) ([]caps.DirEntry, error) {
 }
 
 func (m machine) exists(path string) bool {
-	if m.absent[filepath.ToSlash(path)] {
+	if m.absent[slashPath(path)] {
 		return false
 	}
-	if _, ok := m.files[filepath.ToSlash(path)]; ok {
+	if _, ok := m.files[slashPath(path)]; ok {
 		return true
 	}
 	// A binary is not in the files map — it is not something this report ever

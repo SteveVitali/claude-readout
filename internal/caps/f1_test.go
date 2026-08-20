@@ -28,8 +28,8 @@ const f1Home = "/home/f1"
 // f1Files fakes a home directory containing the fixture files.
 func f1Files(t *testing.T, profile, appearance string) func(string) ([]byte, error) {
 	t.Helper()
-	itermPath := filepath.Join(f1Home, "Library", "Preferences", "com.googlecode.iterm2.plist")
-	globalPath := filepath.Join(f1Home, "Library", "Preferences", ".GlobalPreferences.plist")
+	itermPath := upath(f1Home, "Library", "Preferences", "com.googlecode.iterm2.plist")
+	globalPath := upath(f1Home, "Library", "Preferences", ".GlobalPreferences.plist")
 	return func(path string) ([]byte, error) {
 		switch path {
 		case itermPath:

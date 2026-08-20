@@ -201,7 +201,7 @@ func (d Deps) doctorDeps(o Options) doctor.Deps {
 // a default, nothing in effect, which makes uncommenting one a deliberate act.
 func (d Deps) ensureConfig(o Options, path string, existedBefore bool) doctor.Finding {
 	f := doctor.Finding{ID: "init.config", Label: "config", Status: doctor.OK,
-		Value: fileedit.Tilde(path, d.Home)}
+		Value: fileedit.Display(path, d.Home)}
 	if path == "" {
 		f.Value = "(none)"
 		return cannot(f, path, "No config directory could be located, so nothing was written. "+
@@ -222,7 +222,7 @@ func (d Deps) ensureConfig(o Options, path string, existedBefore bool) doctor.Fi
 		return withVia(f, "created by the pin above")
 	}
 	if err := fileedit.Atomic(path, config.Starter); err != nil {
-		return cannot(f, path, "%s could not be written: %v", fileedit.Tilde(path, d.Home), err)
+		return cannot(f, path, "%s could not be written: %v", fileedit.Display(path, d.Home), err)
 	}
 	return withVia(f, "created, with every key commented out")
 }

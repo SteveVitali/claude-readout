@@ -1,10 +1,6 @@
 package caps
 
-import (
-	"path/filepath"
-
-	"github.com/SteveVitali/claude-readout/internal/paint"
-)
+import "github.com/SteveVitali/claude-readout/internal/paint"
 
 // F1 — the failure this whole ladder exists for.
 //
@@ -30,7 +26,7 @@ func (o Options) itermBackground() (paint.RGB, bool) {
 	if o.Home == "" {
 		return paint.RGB{}, false
 	}
-	data, err := o.readFile(filepath.Join(o.Home, "Library", "Preferences", itermPrefs))
+	data, err := o.readFile(o.join(o.Home, "Library", "Preferences", itermPrefs))
 	if err != nil {
 		return paint.RGB{}, false
 	}
@@ -145,7 +141,7 @@ func (o Options) appleDarkMode() (dark, known bool) {
 	if o.Home == "" {
 		return false, false
 	}
-	data, err := o.readFile(filepath.Join(o.Home, "Library", "Preferences", ".GlobalPreferences.plist"))
+	data, err := o.readFile(o.join(o.Home, "Library", "Preferences", ".GlobalPreferences.plist"))
 	if err != nil {
 		return false, false
 	}

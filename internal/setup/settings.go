@@ -29,7 +29,7 @@ func (d Deps) statusLine(o Options) doctor.Finding {
 
 	src, existed, err := fileedit.ReadIfExists(path)
 	if err != nil {
-		return cannot(f, path, "%s could not be read: %v", fileedit.Tilde(path, d.Home), err)
+		return cannot(f, path, "%s could not be read: %v", fileedit.Display(path, d.Home), err)
 	}
 	if !existed || strings.TrimSpace(src) == "" {
 		// An empty file is what a program that created settings.json and
@@ -40,7 +40,7 @@ func (d Deps) statusLine(o Options) doctor.Finding {
 	} else if !json.Valid([]byte(src)) {
 		return cannot(f, path, "%s is not valid JSON. Claude Code cannot read it either, so "+
 			"nothing it configures is in effect. Fix the JSON and run `init` again — this "+
-			"command will not rewrite a file it cannot parse.", fileedit.Tilde(path, d.Home))
+			"command will not rewrite a file it cannot parse.", fileedit.Display(path, d.Home))
 	}
 
 	current := claudecode.ReadSettings(path, func(string) ([]byte, error) {
@@ -76,12 +76,12 @@ func (d Deps) configure(f doctor.Finding, o Options, path, src string, current c
 		return cannot(f, path, "Claude Code is already running %q. That is not this program, "+
 			"so it has been left alone. Run `init --force` to replace it — the current "+
 			"value will be kept in %s.",
-			current.StatusLine.Command, fileedit.Tilde(path+fileedit.BackupSuffix, d.Home))
+			current.StatusLine.Command, fileedit.Display(path+fileedit.BackupSuffix, d.Home))
 	}
 
 	updated, err := setStatusLine(src, current, command)
 	if err != nil {
-		return cannot(f, path, "%s could not be updated: %v", fileedit.Tilde(path, d.Home), err)
+		return cannot(f, path, "%s could not be updated: %v", fileedit.Display(path, d.Home), err)
 	}
 	if err := verify(src, updated, command); err != nil {
 		// The same guard the config pin uses: the spliced text is decoded
@@ -113,7 +113,7 @@ func (d Deps) uninstall(f doctor.Finding, o Options, path, src string, current c
 
 	updated, removed, err := fileedit.DeleteJSONKey(src, "statusLine")
 	if err != nil {
-		return cannot(f, path, "%s could not be updated: %v", fileedit.Tilde(path, d.Home), err)
+		return cannot(f, path, "%s could not be updated: %v", fileedit.Display(path, d.Home), err)
 	}
 	if !removed {
 		return withVia(f, "nothing to remove; Claude Code is running no status line")
@@ -131,7 +131,7 @@ func (d Deps) uninstall(f doctor.Finding, o Options, path, src string, current c
 // finding says where the backup went. §14's promise — "init backs up
 // settings.json" — is this function.
 func (d Deps) write(f doctor.Finding, o Options, path, src, updated string, existed bool, what string) doctor.Finding {
-	target := fileedit.Tilde(path, d.Home)
+	target := fileedit.Display(path, d.Home)
 	if o.DryRun {
 		return withVia(f, "would be %s %s", what, target)
 	}
@@ -146,7 +146,7 @@ func (d Deps) write(f doctor.Finding, o Options, path, src, updated string, exis
 	}
 	f = withVia(f, "%s %s", what, target)
 	if existed {
-		return withVia(f, "backup in %s", fileedit.Tilde(path+fileedit.BackupSuffix, d.Home))
+		return withVia(f, "backup in %s", fileedit.Display(path+fileedit.BackupSuffix, d.Home))
 	}
 	return withVia(f, "created; there was no settings file before this")
 }

@@ -78,7 +78,16 @@ func Atomic(path, contents string) error {
 }
 
 // Tilde contracts the home directory, so a path in a report reads the way a
-// user would write it.
+// user would write it. What it is given is otherwise returned verbatim: it may
+// be a status line *command* rather than a path, and §7.1's whole diagnosis is
+// that a command with backslashes in it has to be shown exactly as Claude Code
+// will hand it to Git Bash.
+//
+// Both separators are tried, on every host. Claude Code's settings live under
+// a home directory this program may have been told about as a forward-slashed
+// Windows path (C:/Users/me), and a report that describes one machine while
+// running on another — which is how §7.1's three platforms get tested at all —
+// has no business contracting differently depending on who ran it.
 func Tilde(path, home string) string {
 	if home == "" || path == "" {
 		return path
@@ -86,15 +95,32 @@ func Tilde(path, home string) string {
 	if path == home {
 		return "~"
 	}
-	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {
-		return "~" + string(filepath.Separator) + rest
-	}
-	// Claude Code's settings live under a home directory this program may
-	// have been told about as a forward-slashed Windows path (C:/Users/me)
-	// while filepath.Separator here is "\". Contracting is cosmetic, so it is
-	// attempted both ways rather than made to depend on the build's OS.
-	if rest, ok := strings.CutPrefix(path, home+"/"); ok {
-		return "~/" + rest
+	for _, sep := range []string{"/", `\`} {
+		if rest, ok := strings.CutPrefix(path, home+sep); ok {
+			return "~" + sep + rest
+		}
 	}
 	return path
 }
+
+// Display is Tilde for a string that is definitely a path: the home directory
+// contracted, and the separators written forward.
+//
+// §7.1 settled the question for the command `init` writes — "forward slashes
+// are correct on all of them, and a rule with an exception is a rule someone
+// will get wrong" — and a report that tells a Windows user to edit
+// "C:/Users/me/.claude/settings.json" while printing that same path back to
+// them with backslashes is the exception. It also makes a report a description
+// of the machine it describes rather than of the machine that rendered it,
+// which is what lets §12.1's three runners share one golden.
+func Display(path, home string) string {
+	return Tilde(forwardSlashes(path), forwardSlashes(home))
+}
+
+// forwardSlashes is filepath.ToSlash without the compile-time separator:
+// ToSlash does nothing at all on a Unix host, which is precisely the case
+// where a described Windows path is the one that needs converting. It is
+// deliberately not claudecode.ForwardSlashes — that one rewrites a *command*
+// for the user to paste, and this package has no business knowing about
+// Claude Code.
+func forwardSlashes(path string) string { return strings.ReplaceAll(path, `\`, "/") }
