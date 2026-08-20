@@ -1,10 +1,12 @@
 package render_test
 
 import (
+	"os"
 	"strconv"
 	"testing"
 
 	"github.com/SteveVitali/claude-readout/internal/caps"
+	"github.com/SteveVitali/claude-readout/internal/config"
 	"github.com/SteveVitali/claude-readout/internal/corpus"
 	"github.com/SteveVitali/claude-readout/internal/git"
 	"github.com/SteveVitali/claude-readout/internal/render"
@@ -82,7 +84,24 @@ func inputFor(t *testing.T, c corpus.Case) render.Input {
 		Now:     now,
 		Home:    corpusHome,
 		Caps:    cw,
+		Config:  corpusConfig(t),
 	}
+}
+
+// corpusConfig is the config the corpus renders under: the real precedence
+// chain, walked with nothing set. It is loaded rather than constructed so that
+// the corpus proves what §8 requires — that a user with no config file gets the
+// reference line — instead of proving only that a hand-built default does.
+func corpusConfig(t *testing.T) config.Resolved {
+	t.Helper()
+	r, rep := config.Load(config.Options{
+		Env:  func(string) (string, bool) { return "", false },
+		Home: t.TempDir(),
+	})
+	if len(rep.Problems) != 0 {
+		t.Fatalf("an empty environment produced config problems: %v", rep.Problems)
+	}
+	return r
 }
 
 func loadCorpus(t *testing.T) *corpus.Corpus {
@@ -103,6 +122,10 @@ func corpusForBench() (map[string]render.Input, error) {
 	if err != nil {
 		return nil, err
 	}
+	cfg, _ := config.Load(config.Options{
+		Env:  func(string) (string, bool) { return "", false },
+		Home: os.TempDir(),
+	})
 	out := make(map[string]render.Input, len(c.Cases))
 	for _, tc := range c.Cases {
 		payload, _ := schema.Decode(tc.Stdin)
@@ -124,7 +147,7 @@ func corpusForBench() (map[string]render.Input, error) {
 		renewal := corpusRenewal
 		out[tc.ID] = render.Input{
 			Payload: payload, Git: gitFixtures[gitFixtureFor(cwd)],
-			Renewal: &renewal, Now: now, Home: corpusHome, Caps: cw,
+			Renewal: &renewal, Now: now, Home: corpusHome, Caps: cw, Config: cfg,
 		}
 	}
 	return out, nil

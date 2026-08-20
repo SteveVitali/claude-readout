@@ -16,6 +16,12 @@ const (
 	Diamond = "◆"
 	// Pipe is the one zone divider: identity/place from numbers (§13 rule 6).
 	Pipe = "│"
+	// Rule draws the `rule` meter style. It is not part of the `unicode`
+	// tier's verified repertoire — U+2500 is in the same Box Drawing block as
+	// Pipe but was not measured against Monaco's cmap — so it is reachable
+	// only by explicitly configuring [meter] style = "rule". The tier work
+	// decides which tiers may offer it.
+	Rule = "─"
 
 	Dot      = "·"
 	Ellipsis = "…"
@@ -30,16 +36,23 @@ const (
 	Behind = "‹"
 )
 
-// Meter geometry. The context meter is the one watched continuously, so it
-// gets the length; below roughly eight cells a bar stops reading as a meter
-// and turns into a speck of colour, which is worse than none. Configurable in
-// §8; the defaults are these.
+// Meter geometry defaults ([meter] context_cells / limit_cells, §8). The
+// context meter is the one watched continuously, so it gets the length; below
+// roughly eight cells a bar stops reading as a meter and turns into a speck of
+// colour, which is worse than none.
 const (
 	BarContext = 14
 	BarLimit   = 8
 )
 
-// PathBudget is the width at which a path collapses to first/…/leaf.
+// Default heat thresholds ([meter] warn_at / danger_at, §8).
+const (
+	defaultWarnAt   = 60.0
+	defaultDangerAt = 85.0
+)
+
+// PathBudget is the default width at which a path collapses to first/…/leaf
+// ([[segment]] kind = "path", max_width).
 const PathBudget = 26
 
 // DefaultContextWindow is used when the payload does not report a size.

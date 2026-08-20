@@ -128,7 +128,7 @@ func TestHeatThresholds(t *testing.T) {
 		{85, p.Danger.Fill},
 		{100, p.Danger.Fill},
 	} {
-		if got := p.HeatFor(tc.pct).Fill; got != tc.want {
+		if got := p.HeatFor(tc.pct, theme.DefaultThresholds()).Fill; got != tc.want {
 			t.Errorf("HeatFor(%v) = %v, want %v", tc.pct, got, tc.want)
 		}
 	}

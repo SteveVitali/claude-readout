@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/SteveVitali/claude-readout/internal/paint"
 	"github.com/SteveVitali/claude-readout/internal/segment"
 )
 
@@ -27,6 +28,18 @@ const (
 // Zone is the one divider on the line, between identity/place and the numbers.
 const Zone = "  " + segment.Pipe + "  "
 
+// Options are the [layout] knobs (§8). The zero value is not meaningful — use
+// Defaults(); the config layer always supplies a fully-resolved value.
+type Options struct {
+	// ZoneDivider draws "  │  " between the identity zone and the numbers. With
+	// it off the zones are still separated, by the same gap that separates two
+	// groups: the boundary is a real one whether or not it is decorated.
+	ZoneDivider bool
+}
+
+// Defaults are §8's [layout] defaults, which are the reference behaviour.
+func Defaults() Options { return Options{ZoneDivider: true} }
+
 // Budget is the printed width one line may occupy: the terminal width, less
 // the host's padding, less a safety margin — and never below a floor, because
 // a budget small enough to drop everything is not a budget, it is a bug.
@@ -41,11 +54,11 @@ func Budget(width, padding int) int {
 // WidthOf is the printed width of a set of segments, including the spacing the
 // renderer will insert between them. Measured from uncoloured text only
 // (§13.1).
-func WidthOf(kept []segment.Seg) int {
+func WidthOf(kept []segment.Seg, o Options) int {
 	total := 0
 	for i, s := range kept {
 		if i > 0 {
-			total += utf8.RuneCountInString(separator(kept[i-1], s))
+			total += utf8.RuneCountInString(separator(kept[i-1], s, o))
 		}
 		total += s.Cost()
 	}
@@ -59,14 +72,14 @@ func WidthOf(kept []segment.Seg) int {
 // whole columns unused, because the last thing removed is usually far larger
 // than the overflow that forced it; refill recovered 13 of 96 columns in the
 // common case on the reference implementation.
-func Fit(segs []segment.Seg, budget int) []segment.Seg {
+func Fit(segs []segment.Seg, budget int, o Options) []segment.Seg {
 	order := make(map[string]int, len(segs))
 	for i, s := range segs {
 		order[s.Key] = i
 	}
 
 	kept := append([]segment.Seg(nil), segs...)
-	for WidthOf(kept) > budget {
+	for WidthOf(kept, o) > budget {
 		victim := -1
 		for i, s := range kept {
 			if s.Rank > 0 && (victim < 0 || s.Rank > kept[victim].Rank) {
@@ -100,12 +113,95 @@ func Fit(segs []segment.Seg, budget int) []segment.Seg {
 		}
 		trial := append(append([]segment.Seg(nil), kept...), s)
 		sort.SliceStable(trial, func(i, j int) bool { return order[trial[i].Key] < order[trial[j].Key] })
-		if WidthOf(trial) <= budget {
+		if WidthOf(trial, o) <= budget {
 			kept = trial
 		}
 	}
+	return clampToBudget(kept, budget, o)
+}
+
+// clampToBudget is the last resort, and the reason "never wrap" is a promise
+// rather than an aspiration.
+//
+// The drop loop above stops when only load-bearing segments remain, on the
+// theory that a slightly long line beats no model and no context. That theory
+// holds while rank-0 segments are small — and config is what makes them not.
+// A configured label, a long model display name in the payload, or a
+// context meter given 64 cells can each exceed the budget on their own, and
+// then the loop above has nothing left to drop.
+//
+// Wrapping is the one unrecoverable visual failure (§5.1, §13.9), so at this
+// point a truncated line beats a wrapped one. Under any configuration whose
+// load-bearing segments fit — which includes every default and every corpus
+// case — this function is a no-op.
+func clampToBudget(kept []segment.Seg, budget int, o Options) []segment.Seg {
+	for len(kept) > 1 && WidthOf(kept, o) > budget {
+		kept = prune(kept[:len(kept)-1])
+	}
+	if len(kept) == 1 && kept[0].Cost() > budget {
+		kept[0] = truncate(kept[0], budget)
+	}
 	return kept
 }
+
+// truncate cuts a segment to budget printed columns.
+//
+// It counts printed runes only, stepping over ANSI escape sequences rather
+// than through them, and it always ends in a reset — a truncation that cut a
+// colour sequence in half would leak that colour into everything the terminal
+// printed afterwards.
+func truncate(s segment.Seg, budget int) segment.Seg {
+	if budget <= 0 {
+		s.Text, s.Plain = "", ""
+		return s
+	}
+
+	// One column is spent on the ellipsis that says the line was cut.
+	keep := budget - 1
+	var b strings.Builder
+	printed, sawEscape := 0, false
+
+	for i := 0; i < len(s.Text); {
+		if s.Text[i] == 0x1b {
+			// ESC, then the CSI introducer, then parameter and intermediate
+			// bytes, then one final byte. The introducer must be stepped over
+			// explicitly: "[" is 0x5b, which is inside the final-byte range.
+			j := i + 1
+			if j < len(s.Text) && s.Text[j] == '[' {
+				j++
+			}
+			for j < len(s.Text) && !isFinalByte(s.Text[j]) {
+				j++
+			}
+			if j < len(s.Text) {
+				j++
+			}
+			b.WriteString(s.Text[i:j])
+			sawEscape = true
+			i = j
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s.Text[i:])
+		if printed == keep {
+			break
+		}
+		b.WriteRune(r)
+		printed++
+		i += size
+	}
+
+	b.WriteString(segment.Ellipsis)
+	if sawEscape {
+		b.WriteString(paint.Reset)
+	}
+	s.Text = b.String()
+	s.Plain = string([]rune(s.Plain)[:min(keep, len([]rune(s.Plain)))]) + segment.Ellipsis
+	return s
+}
+
+// isFinalByte reports whether b terminates an ANSI escape sequence. Every
+// sequence this program emits is a CSI ending in a byte in @-~.
+func isFinalByte(b byte) bool { return b >= 0x40 && b <= 0x7e }
 
 // prune removes segments whose dependency is gone. A reset countdown without
 // its meter is a bare duration, which is exactly the ambiguity §13 rule 8
@@ -131,20 +227,23 @@ func keys(segs []segment.Seg) map[string]bool {
 
 // Join renders the kept segments with their spacing. This is the last stage:
 // what it returns is what the terminal shows.
-func Join(kept []segment.Seg) string {
+func Join(kept []segment.Seg, o Options) string {
 	var b strings.Builder
 	for i, s := range kept {
 		if i > 0 {
-			b.WriteString(separator(kept[i-1], s))
+			b.WriteString(separator(kept[i-1], s, o))
 		}
 		b.WriteString(s.Text)
 	}
 	return b.String()
 }
 
-func separator(prev, next segment.Seg) string {
+func separator(prev, next segment.Seg, o Options) string {
 	switch {
 	case next.Zone != prev.Zone:
+		if !o.ZoneDivider {
+			return strings.Repeat(" ", Gap)
+		}
 		return Zone
 	case next.Group != prev.Group:
 		return strings.Repeat(" ", Gap)

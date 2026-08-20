@@ -74,22 +74,55 @@ func For(a caps.Appearance) Palette {
 	return Dark
 }
 
-// Heat picks the level for a measured percentage. The thresholds are the
+// Thresholds are the percentages at which a meter changes colour ([meter]
+// warn_at / danger_at, §8). They travel with the call rather than living in a
+// package variable so that two meters configured differently can be painted in
+// one process — and so that nothing has to be reset between tests.
+type Thresholds struct {
+	Warn   float64
+	Danger float64
+}
+
+// DefaultThresholds are §8's defaults, which are also the reference
+// implementation's behaviour.
+func DefaultThresholds() Thresholds { return Thresholds{Warn: WarnAt, Danger: DangerAt} }
+
+// HeatFor picks the level for a measured percentage. The thresholds are the
 // meter's, not the caller's: a percentage is only ever coloured by what it
 // measures (§13 rule 1).
-func (p Palette) HeatFor(pct float64) Heat {
+func (p Palette) HeatFor(pct float64, t Thresholds) Heat {
 	switch {
-	case pct >= DangerAt:
+	case pct >= t.Danger:
 		return p.Danger
-	case pct >= WarnAt:
+	case pct >= t.Warn:
 		return p.Warn
 	}
 	return p.Good
 }
 
-// Thresholds at which a meter changes colour. Configurable in §8; fixed here
-// until the config layer lands, with defaults equal to today's behaviour.
+// Default thresholds at which a meter changes colour (§8's [meter] table).
 const (
 	WarnAt   = 60.0
 	DangerAt = 85.0
 )
+
+// Palette names, as §8's `[theme] palette` spells them.
+//
+// v0.1.0 ships one: Primer, the palette the reference implementation arrived
+// at and the only one whose contrast has been measured (§13 rule 4, Appendix
+// A). §8 also names solarized, nord, gruvbox and mono; those are v0.2.0 work
+// and a config that asks for one is told so rather than silently given Primer.
+const Primer = "primer"
+
+// Palettes is the set a `palette` value is validated against.
+func Palettes() []string { return []string{Primer} }
+
+// Known reports whether a palette name is one this build can render.
+func Known(name string) bool {
+	for _, p := range Palettes() {
+		if p == name {
+			return true
+		}
+	}
+	return false
+}

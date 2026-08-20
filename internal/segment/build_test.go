@@ -38,8 +38,15 @@ func richSources() Sources {
 	}
 }
 
+// plainStyle paints nothing, so a test reads the plain text directly. It
+// carries the [meter] and [layout] defaults, which are the reference
+// implementation's behaviour.
+func plainStyle() Style {
+	return DefaultStyle(caps.Default(), theme.Dark, paint.Painter{})
+}
+
 func plainSegments(s Sources) []Seg {
-	return Build(s, Style{Caps: caps.Default(), Palette: theme.Dark, Painter: paint.Painter{}})
+	return Build(s, plainStyle(), DefaultSpecs())
 }
 
 // Every dependency must name a segment that exists. A typo here would silently
@@ -190,10 +197,10 @@ func TestBuildRateLimitPresence(t *testing.T) {
 // meters, so that anything coloured is a number you may need to act on.
 func TestBranchIsNotHeatColoured(t *testing.T) {
 	s := Sources{Git: git.State{Branch: "main"}}
-	st := Style{Caps: caps.Default(), Palette: theme.Dark, Painter: paint.Painter{Enabled: true}}
+	st := DefaultStyle(caps.Default(), theme.Dark, paint.Painter{Enabled: true})
 
 	var branch string
-	for _, seg := range Build(s, st) {
+	for _, seg := range Build(s, st, DefaultSpecs()) {
 		if seg.Key == "branch" {
 			branch = seg.Text
 		}
