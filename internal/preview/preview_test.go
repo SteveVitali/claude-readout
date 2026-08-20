@@ -5,13 +5,13 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/config"
 	"github.com/SteveVitali/claude-readout/internal/layout"
 	"github.com/SteveVitali/claude-readout/internal/preview"
 	"github.com/SteveVitali/claude-readout/internal/sample"
+	"github.com/SteveVitali/claude-readout/internal/textwidth"
 )
 
 var sgr = regexp.MustCompile(`\x1b\[[0-9;]*m`)
@@ -36,7 +36,7 @@ func TestPreviewNeverWraps(t *testing.T) {
 				if strings.ContainsAny(line, "\n\r") {
 					t.Fatalf("%s %s w%d: the line contains a break: %q", s.Name, tier, width, line)
 				}
-				if printed := utf8.RuneCountInString(strip(line)); printed > layout.Budget(width, 0) {
+				if printed := textwidth.Of(strip(line)); printed > layout.Budget(width, 0) {
 					t.Fatalf("%s %s w%d: printed %d columns, budget %d: %q",
 						s.Name, tier, width, printed, layout.Budget(width, 0), line)
 				}

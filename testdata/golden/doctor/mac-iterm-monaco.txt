@@ -3,8 +3,9 @@ Claude Code
   settings.json        ~/.claude/settings.json                    ok
   statusLine.command   /opt/bin/claude-readout render             ok
   padding / refresh    1 / 30s                                    ok
-    note               Claude Code reserves 1 column(s) around the line; the
-                       fitter's 4-column safety margin absorbs it.
+    note               Claude Code reserves 1 column(s) around the line;
+                       render subtracts them, and the fitter's 4-column safety
+                       margin, from the width.
   payload schema       22 fields known                            ok
     note               No payload to check against. Pipe one in with
                        `--payload FILE` (or `-`) to see which fields this
@@ -18,6 +19,13 @@ Terminal
     note               The terminal answered #14191E to an OSC 11 query.
                        Cached for 24h, which is how `render` — which has no
                        terminal to ask — gets it.
+    note               Filed under "background-iTerm.app-xterm-256color" — a
+                       name built from TERM_PROGRAM and TERM. `render` looks
+                       it up in the environment Claude Code gives it, so a
+                       different terminal (or one that reports itself
+                       differently) is a different key and falls through to
+                       the rungs below rather than failing. Pin [theme]
+                       appearance to skip the lookup.
   width                120 (config layout.width)                  ok
 
 Font  Monaco  (/System/Library/Fonts/Monaco.ttf)
@@ -41,6 +49,13 @@ Font  Monaco  (/System/Library/Fonts/Monaco.ttf)
   U+2500 BOX HORIZONTAL    present    ok
   selected tier        unicode                                    ok
     via                font measurement (cached)
+    note               Filed under "tier-iTerm.app-xterm-256color" — a name
+                       built from TERM_PROGRAM and TERM. `render` looks it up
+                       in the environment Claude Code gives it, so a different
+                       terminal (or one that reports itself differently) is a
+                       different key and falls through to the rungs below
+                       rather than failing. Pin [theme] glyphs to skip the
+                       lookup.
 
 Config
   file                 ~/.config/claude-readout/config.toml       ok
@@ -50,7 +65,8 @@ Render
   cold                 2.1ms                                      ok
   warm                 0.9ms                                      ok
   widest output        217 cols at width=120  -> 11 dropped       ok
-    note               Fits in 115 of 116 columns (terminal width 120, less a
-                       4-column safety margin).
+    note               Fits in 115 of 115 columns (terminal width 120, less
+                       the 1 column(s) Claude Code reserves and a 4-column
+                       safety margin).
 
-4 notes, 0 warnings, 0 errors.
+6 notes, 0 warnings, 0 errors.

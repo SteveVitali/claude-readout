@@ -4,10 +4,10 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/SteveVitali/claude-readout/internal/paint"
 	"github.com/SteveVitali/claude-readout/internal/schema"
+	"github.com/SteveVitali/claude-readout/internal/textwidth"
 )
 
 // modelName turns "claude-opus-5[1m]" into "Opus 5", and
@@ -70,7 +70,7 @@ func shortPath(cwd, home string, budget int, ellipsis string) string {
 	if strings.HasPrefix(disp, "~") {
 		lead = ""
 	}
-	if len(segs) > 2 && utf8.RuneCountInString(lead+strings.Join(segs, "/")) > budget {
+	if len(segs) > 2 && textwidth.Of(lead+strings.Join(segs, "/")) > budget {
 		segs = []string{segs[0], ellipsis, segs[len(segs)-1]}
 	}
 	return lead + strings.Join(segs, "/")
@@ -112,7 +112,7 @@ func (st Style) pctDigits(pct float64) string {
 	if !st.JitterGuard {
 		return s
 	}
-	for utf8.RuneCountInString(s) < 4 {
+	for textwidth.Of(s) < 4 {
 		s = " " + s
 	}
 	return s

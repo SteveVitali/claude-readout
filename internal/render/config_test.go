@@ -3,13 +3,13 @@ package render_test
 import (
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/config"
 	"github.com/SteveVitali/claude-readout/internal/layout"
 	"github.com/SteveVitali/claude-readout/internal/render"
 	"github.com/SteveVitali/claude-readout/internal/segment"
+	"github.com/SteveVitali/claude-readout/internal/textwidth"
 )
 
 // configs is a spread of resolved configs, each moving one thing off its
@@ -96,7 +96,7 @@ func TestWidthInvariantHoldsUnderEveryConfig(t *testing.T) {
 						name, state.name, width, line)
 				}
 				budget := layout.Budget(width, in.Padding)
-				if printed := utf8.RuneCountInString(strip(line)); printed > budget {
+				if printed := textwidth.Of(strip(line)); printed > budget {
 					t.Fatalf("%s / %s w%d: printed %d columns, budget %d: %q",
 						name, state.name, width, printed, budget, line)
 				}
@@ -119,8 +119,8 @@ func TestColourDoesNotChangeWidthUnderEveryConfig(t *testing.T) {
 				plain := coloured
 				plain.Caps.Depth = caps.NoColor
 
-				got := utf8.RuneCountInString(strip(render.Line(coloured)))
-				want := utf8.RuneCountInString(render.Line(plain))
+				got := textwidth.Of(strip(render.Line(coloured)))
+				want := textwidth.Of(render.Line(plain))
 				if got != want {
 					t.Fatalf("%s / %s w%d: coloured render is %d columns, uncoloured is %d",
 						name, state.name, width, got, want)
@@ -168,7 +168,7 @@ func deepPath(t *testing.T) render.Input {
 }
 
 // printed is the width the terminal will show: uncoloured runes only.
-func printed(line string) int { return utf8.RuneCountInString(strip(line)) }
+func printed(line string) int { return textwidth.Of(strip(line)) }
 
 // Every key that claims to change the line must actually change it. A config
 // key that resolves correctly and then does nothing is the most expensive kind
@@ -356,7 +356,7 @@ func TestWidthInvariantHoldsWithAnOverlongCustomSegment(t *testing.T) {
 				t.Fatalf("%s w%d: output contains a line break: %q", state.name, width, line)
 			}
 			budget := layout.Budget(width, in.Padding)
-			if printed := utf8.RuneCountInString(strip(line)); printed > budget {
+			if printed := textwidth.Of(strip(line)); printed > budget {
 				t.Fatalf("%s w%d: printed %d columns, budget %d: %q",
 					state.name, width, printed, budget, line)
 			}

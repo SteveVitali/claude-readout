@@ -196,10 +196,12 @@ internal/doctor/           diagnosis and remediation advice
 internal/setup/            what `init` does
 internal/preview/          what `preview` draws
 internal/sample/           the built-in sample sessions
+internal/textwidth/        printed width in columns, not runes — what the fitter counts
 internal/render/           the composed pipeline + the golden corpus
 internal/corpus/           the frozen 112-case oracle, as data
 internal/distcheck/        tests that keep the release artefacts agreeing
 internal/docscheck/        tests that keep the docs agreeing with the program
+internal/e2e/              the whole install lifecycle, driven as a subprocess
 internal/configure/        v0.2 — bubbletea TUI (build tag `tui`); not shipped
 ```
 

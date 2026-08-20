@@ -9,9 +9,9 @@ import (
 	"io"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/SteveVitali/claude-readout/internal/cache"
+	"github.com/SteveVitali/claude-readout/internal/schema"
 )
 
 // A `custom` segment is §8's hackability contract: the thing that replaces
@@ -194,19 +194,19 @@ func runCommand(command string, timeout time.Duration) Result {
 // on a line whose width is measured in columns: the first line only, escape
 // sequences removed, control characters folded to spaces, runs of whitespace
 // collapsed, and the whole thing trimmed.
+//
+// The middle two are schema.Printable, which is the same rule applied to the
+// other text this program did not write — the payload. A command's output and
+// a payload field are the same kind of input, and a difference between how
+// they are cleaned would only ever be an oversight.
 func sanitise(s string) string {
-	s = firstLine(s)
-	s = stripEscapes(s)
+	s = schema.Printable(firstLine(s))
 
 	var b strings.Builder
 	b.Grow(len(s))
 	space := false
 	for _, r := range s {
 		switch {
-		case r == utf8.RuneError, r < 0x20, r == 0x7f:
-			// Control characters have no width the fitter could account for.
-			r = ' '
-			fallthrough
 		case r == ' ':
 			if !space && b.Len() > 0 {
 				b.WriteRune(' ')
@@ -218,46 +218,6 @@ func sanitise(s string) string {
 		}
 	}
 	return strings.TrimRight(b.String(), " ")
-}
-
-// stripEscapes removes ANSI escape sequences. A custom segment may not paint
-// itself: the painter is the only stage that emits ANSI (§5.2), and colour a
-// segment adds behind the fitter's back is width the fitter never counted.
-func stripEscapes(s string) string {
-	if !strings.ContainsRune(s, 0x1b) {
-		return s
-	}
-	var b strings.Builder
-	b.Grow(len(s))
-	for i := 0; i < len(s); {
-		if s[i] != 0x1b {
-			b.WriteByte(s[i])
-			i++
-			continue
-		}
-		i++
-		if i < len(s) && (s[i] == '[' || s[i] == ']') {
-			// CSI and OSC: run to the first terminator.
-			opener := s[i]
-			i++
-			for i < len(s) {
-				c := s[i]
-				i++
-				if opener == '[' && c >= 0x40 && c <= 0x7e {
-					break
-				}
-				if opener == ']' && (c == 0x07 || c == 0x1b) {
-					break
-				}
-			}
-			continue
-		}
-		// A bare escape, or a two-character sequence: drop the next byte too.
-		if i < len(s) {
-			i++
-		}
-	}
-	return b.String()
 }
 
 func firstLine(s string) string {

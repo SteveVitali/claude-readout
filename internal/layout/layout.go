@@ -11,6 +11,7 @@ import (
 	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/paint"
 	"github.com/SteveVitali/claude-readout/internal/segment"
+	"github.com/SteveVitali/claude-readout/internal/textwidth"
 )
 
 // Spacing. Whitespace groups; one divider separates zones (§13 rule 6).
@@ -66,7 +67,7 @@ func WidthOf(kept []segment.Seg, o Options) int {
 	total := 0
 	for i, s := range kept {
 		if i > 0 {
-			total += utf8.RuneCountInString(separator(kept[i-1], s, o))
+			total += textwidth.Of(separator(kept[i-1], s, o))
 		}
 		total += s.Cost()
 	}
@@ -168,7 +169,7 @@ func truncate(s segment.Seg, budget int, ellipsis string) segment.Seg {
 	// is one column at every tier but `ascii`, where "..." is three — and a
 	// budget too small to hold even the marker leaves no room for anything
 	// else, so the marker alone is the whole line.
-	keep := budget - utf8.RuneCountInString(ellipsis)
+	keep := budget - textwidth.Of(ellipsis)
 	if keep < 0 {
 		keep = 0
 	}
@@ -196,11 +197,12 @@ func truncate(s segment.Seg, budget int, ellipsis string) segment.Seg {
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(s.Text[i:])
-		if printed == keep {
+		w := textwidth.Rune(r)
+		if printed+w > keep {
 			break
 		}
 		b.WriteRune(r)
-		printed++
+		printed += w
 		i += size
 	}
 
@@ -209,7 +211,8 @@ func truncate(s segment.Seg, budget int, ellipsis string) segment.Seg {
 		b.WriteString(paint.Reset)
 	}
 	s.Text = b.String()
-	s.Plain = string([]rune(s.Plain)[:min(keep, len([]rune(s.Plain)))]) + ellipsis
+	plain, _ := textwidth.Truncate(s.Plain, keep)
+	s.Plain = plain + ellipsis
 	return s
 }
 

@@ -56,12 +56,51 @@ First release. Ported from a working Python prototype, byte-for-byte: the Go
   of every release target, `shellcheck`, a `p99 < 10 ms` render-budget gate,
   and a full release rehearsal on every pull request that publishes nothing.
 
+### Fixed
+
+Found by the whole-build gap analysis, after every ticket was green. Each is a
+seam between two pieces that were individually correct.
+
+- **Wide characters no longer wrap the line.** Printed width was counted in
+  runes; a terminal counts columns, and an East Asian character or an emoji is
+  one rune and two columns. A directory named in Japanese, a branch with an
+  emoji in it or a `custom` segment printing either would overrun the budget —
+  by eleven columns in the worst case measured — and wrap, which is the one
+  failure the fitter exists to prevent. Width is now measured in columns
+  everywhere it is measured, including `doctor`'s own alignment. The frozen
+  corpus is unaffected: every character the program chooses for itself is one
+  column wide.
+- **`statusLine.padding` is subtracted from the width.** §6.4 always said the
+  budget was the width less the host's padding less a safety margin. The field
+  existed, `doctor` reported it and warned about it, and `render` passed zero —
+  so a `padding` of 6 could wrap a full-width line. `render` now reads it, and
+  `doctor` reports the budget the line is actually fitted to.
+- **The zone divider is drawn once, whatever order the config is written in.**
+  §13 rule 6 was a property of a hardcoded segment list; once the list became
+  the user's, an interleaved one drew a divider at every crossing. Zones are
+  grouped now, stably, so the order within a side is still the order written.
+- **Text from the payload is cleaned where it enters.** A newline in a field —
+  which a Unix directory name may legally contain — split the status line in
+  two, and an escape sequence in one painted the line behind the fitter's back
+  and survived `NO_COLOR`. Both are folded at the decoder now, the same
+  treatment `custom` segment output already got.
+- **`doctor` names the key each cached capability answer is filed under.** The
+  key is built from `TERM_PROGRAM` and `TERM` in the environment doing the
+  lookup, and `render`'s environment is Claude Code's, not the shell's. A miss
+  falls through to the rungs below silently; the report now says what would
+  have to match.
+
 ### Verified
 
 - **112 golden cases reproduced byte-for-byte** against the Python reference,
-  on all three operating systems.
+  on all three operating systems — and, at the capstone, through the built
+  binary rather than the library it wraps.
 - **Width invariant** — for every generated payload at every width from 40 to
-  250: printed width within budget, and never a newline.
+  250: printed width within budget, and never a newline. Including payloads
+  whose text is two columns per character, at every glyph tier.
+- **The whole install lifecycle**, as a subprocess in a temporary HOME:
+  diagnose a machine running somebody else's status line, rehearse, install,
+  run the command string that was written into `settings.json`, and uninstall.
 - **F1**, the iTerm2 `Background Color (Dark)` misread, and **F2**, Monaco's
   missing eighth-blocks, are both fixtures now. Neither founding bug can return.
 - **`cmap` parser** against transcribed character maps for Monaco, DejaVu Sans

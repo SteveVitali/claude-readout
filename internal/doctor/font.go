@@ -44,6 +44,8 @@ func (d Deps) font(font fontResult, detected caps.Detection) Section {
 	if font.OK && font.CacheErr != nil {
 		tier = tier.note("The measurement could not be cached (%v), so `render` will fall "+
 			"back to the default tier.", font.CacheErr)
+	} else if detected.TierSource == caps.TierFromFont {
+		tier = tier.note("%s", cacheNote(caps.TierKey(d.Env), "[theme] glyphs"))
 	}
 	findings = append(findings, tier)
 

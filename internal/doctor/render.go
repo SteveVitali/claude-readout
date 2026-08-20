@@ -32,13 +32,13 @@ const renderBudget = 10 * time.Millisecond
 // from a test suite: how long a render takes here depends on how fast git is
 // on this filesystem, and how much the fitter has to drop depends on how wide
 // this window is.
-func (d Deps) render(cfg config.Resolved, detected caps.Detection, payload schema.Payload) Section {
+func (d Deps) render(cfg config.Resolved, detected caps.Detection, payload schema.Payload, padding int) Section {
 	cold, warm, ok := d.timeRenders(payload)
 	findings := make([]Finding, 0, 3)
 	if ok {
 		findings = append(findings, coldTiming(cold), warmTiming(warm))
 	}
-	findings = append(findings, d.widest(cfg, detected))
+	findings = append(findings, d.widest(cfg, detected, padding))
 	return Section{Title: "Render", Findings: findings}
 }
 
@@ -160,11 +160,11 @@ func (d Deps) realPipeline(store *cache.Store, payload schema.Payload) func() {
 // It is measured from the built-in sample rather than from the current
 // session, because "does my line wrap when I am busy" is not a question a user
 // can answer by looking at an idle one.
-func (d Deps) widest(cfg config.Resolved, detected caps.Detection) Finding {
+func (d Deps) widest(cfg config.Resolved, detected caps.Detection, padding int) Finding {
 	opts := cfg.LayoutOptions(detected.Caps)
 	segs := buildSample(cfg, detected)
 	full := layout.WidthOf(segs, opts)
-	budget := layout.Budget(detected.Width, 0)
+	budget := layout.Budget(detected.Width, padding)
 	kept := layout.Fit(segs, budget, opts)
 	printed := layout.WidthOf(kept, opts)
 
@@ -177,6 +177,11 @@ func (d Deps) widest(cfg config.Resolved, detected caps.Detection) Finding {
 			"A %d-column line does not fit a %d-column budget and the fitter had nothing "+
 				"left to drop. This is a bug in claude-readout, not in your configuration: "+
 				"the line must never be allowed to wrap.", printed, budget))
+	}
+	if padding > 0 {
+		return f.note("Fits in %d of %d columns (terminal width %d, less the %d column(s) "+
+			"Claude Code reserves and a %d-column safety margin).",
+			printed, budget, detected.Width, padding, safetyMargin)
 	}
 	return f.note("Fits in %d of %d columns (terminal width %d, less a %d-column safety margin).",
 		printed, budget, detected.Width, safetyMargin)

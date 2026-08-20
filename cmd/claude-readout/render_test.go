@@ -10,6 +10,8 @@ import (
 
 	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/git"
+	"github.com/SteveVitali/claude-readout/internal/layout"
+	"github.com/SteveVitali/claude-readout/internal/textwidth"
 )
 
 // testDeps is a fully pinned outside world: no clock, no repository, no home
@@ -349,5 +351,46 @@ func TestRenderLineHonoursConfiguredGlyphs(t *testing.T) {
 	}
 	if strings.Contains(got, "▒") {
 		t.Errorf("the unicode track survived a configured `extended`: %q", got)
+	}
+}
+
+// §6.4 rung 5: the width is the terminal's, less what the host keeps for
+// itself, less the fitter's own margin. The seam for the middle term was
+// defined at the port and stayed unread until the capstone — the field existed,
+// `doctor` warned about it, and `render` passed zero. So this asserts the
+// composed arithmetic rather than the field: the same payload, at the same
+// width, has to occupy fewer columns when the host is padding the line.
+func TestRenderSubtractsTheHostsPadding(t *testing.T) {
+	widthAt := func(padding int) int {
+		d := testDeps(map[string]string{"CLAUDE_READOUT_WIDTH": "60", "NO_COLOR": "1"})
+		d.padding = func() int { return padding }
+		line := renderLine(strings.NewReader(nominalPayload), d)
+		if strings.ContainsAny(line, "\n\r") {
+			t.Fatalf("padding %d: the line wrapped: %q", padding, line)
+		}
+		return textwidth.Of(line)
+	}
+
+	for _, padding := range []int{0, 1, 4, 6, 12} {
+		budget := layout.Budget(60, padding)
+		if got := widthAt(padding); got > budget {
+			t.Errorf("padding %d: printed %d columns, budget %d", padding, got, budget)
+		}
+	}
+
+	// And the effect is real rather than incidentally satisfied by a line that
+	// was short anyway: a wide enough pad has to cost something.
+	if wide, padded := widthAt(0), widthAt(12); padded >= wide {
+		t.Errorf("padding 12 printed %d columns, padding 0 printed %d; the pad bought nothing",
+			padded, wide)
+	}
+}
+
+// A missing or malformed padding is zero, not a reason to render nothing.
+func TestRenderWithoutAPaddingReader(t *testing.T) {
+	d := testDeps(nil)
+	d.padding = nil
+	if line := renderLine(strings.NewReader(nominalPayload), d); line == "" {
+		t.Error("rendered nothing when no padding reader was supplied")
 	}
 }

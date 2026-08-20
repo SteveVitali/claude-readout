@@ -4,12 +4,12 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/corpus"
 	"github.com/SteveVitali/claude-readout/internal/layout"
 	"github.com/SteveVitali/claude-readout/internal/render"
+	"github.com/SteveVitali/claude-readout/internal/textwidth"
 )
 
 // Wrapping is the one unrecoverable visual failure, so the width budget is
@@ -41,7 +41,7 @@ func TestWidthInvariant(t *testing.T) {
 						state.name, width, appearance, in.Caps.Depth, line)
 				}
 				budget := layout.Budget(width, in.Padding)
-				if printed := utf8.RuneCountInString(strip(line)); printed > budget {
+				if printed := textwidth.Of(strip(line)); printed > budget {
 					t.Fatalf("%s w%d %s %s: printed %d columns, budget %d: %q",
 						state.name, width, appearance, in.Caps.Depth, printed, budget, line)
 				}
@@ -66,8 +66,8 @@ func TestColourDoesNotChangeWidth(t *testing.T) {
 				plain := coloured
 				plain.Caps.Depth = caps.NoColor
 
-				got := utf8.RuneCountInString(strip(render.Line(coloured)))
-				want := utf8.RuneCountInString(render.Line(plain))
+				got := textwidth.Of(strip(render.Line(coloured)))
+				want := textwidth.Of(render.Line(plain))
 				if got != want {
 					t.Fatalf("%s w%d %s: coloured render is %d columns, uncoloured is %d",
 						state.name, width, depth, got, want)
