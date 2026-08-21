@@ -19,41 +19,20 @@ have a hundred columns, a Nerd Font, or a dark background.
 
 ## Why another one
 
-There are at least ten of these. Writing an eleventh because the tenth had
-colours you didn't like is not a project. The wedge is narrower and it came out
-of debugging a real status line on a real machine:
+Two things here are unusual. The glyph set is chosen by parsing your font's own
+`cmap` table, so it never draws a character your font would have to substitute —
+a substituted glyph arrives from a different typeface at a different advance
+width, which is what makes a bar look ragged. And the palette comes from probing
+the terminal at runtime rather than trusting a configuration file, which can
+describe a different appearance than the one on screen: an iTerm2 profile
+carries both a `Background Color` and a `Background Color (Dark)`, and only one
+of them is what you are looking at.
 
-> Status lines in this space tend to assume a dark terminal and a Nerd Font.
-> When either assumption is wrong they render broken, and the user cannot tell
-> why.
-
-Two measured failures from that session, both now regression tests:
-
-**The font.** The terminal was set to Monaco. Parsing Monaco's `cmap` table
-directly shows it maps `█` (U+2588) and `▒` (U+2592) and *none* of the
-eighth-blocks `▏▎▍▌▋▊▉`, and not `░` (U+2591). A progress bar built from `█`
-plus `░` is therefore drawn from two different fonts at two different advance
-widths, and comes out visibly jagged. Nothing tells you.
-
-**The background.** iTerm2 profiles carry both a `Background Color` and a
-`Background Color (Dark)`. With macOS in Dark mode the second one is what is on
-screen. A detector that reads the obvious key returns `light` for a terminal
-whose real background is `#14191E`, and then paints near-black text onto
-near-black. Meanwhile `COLORFGBG=15;0` — published by the terminal at runtime —
-was right the whole time.
-
-So: **runtime signals outrank configuration files, and glyph availability is a
-property you measure rather than assume.** `claude-readout doctor` does both and
-shows its work; [`docs/CAPABILITIES.md`](docs/CAPABILITIES.md) is the resulting
-terminal-and-font matrix.
-
-| | claude-readout |
-|---|---|
-| Picks the palette from | an OSC 11 query to the real terminal, then `COLORFGBG`, then the terminal's own config file, then dark |
-| Picks the glyphs from | the configured font's own `cmap` table, parsed directly — four tiers, `unicode` by default |
-| Cost per render | ~2–3 ms per invocation, process start included; the render itself is well under a millisecond warm. Single static binary, no runtime |
-| Runtime network access | none, ever |
-| Tells you why it chose | `doctor` — evidence and consequence on every line |
+*What it detects*, below, has both ladders in full; `claude-readout doctor`
+shows the evidence on your own machine; and
+[`docs/CAPABILITIES.md`](docs/CAPABILITIES.md) is the resulting
+terminal-and-font matrix. Beyond that: a single static binary, roughly 2–3 ms
+per invocation with process start included, and no network access at runtime.
 
 The alternatives are worth knowing about, and some of them do things this one
 does not. As of August 2026:
@@ -62,8 +41,7 @@ far the largest user base and an interactive configuration editor;
 [CCometixLine](https://github.com/Haleclipse/CCometixLine) (~3.4k) is, like this
 one, a compiled binary rather than a Node program; and
 [claude-powerline](https://github.com/Owloops/claude-powerline) (~1.2k) does a
-powerline look properly. Capability *detection* — measuring the font and probing
-the background instead of assuming both — is what this one is for.
+powerline look properly.
 
 ## Install
 
@@ -278,8 +256,6 @@ Writes, ever:
   `statusLine`, comes out exactly as it went in.
 
 ## Caveats
-
-Honest ones, because the pitch is honesty about capability:
 
 - **`render` cannot ask the terminal anything.** Claude Code spawns it without
   a tty, so the OSC 11 background query and the font measurement happen in
