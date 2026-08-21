@@ -7,7 +7,7 @@ known not to work" are the two things a first release most owes its readers —
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] — unreleased
+## [0.1.0] — 2026-08-20
 
 First release. Ported from a working Python prototype, byte-for-byte: the Go
 `render` reproduces the reference implementation's output exactly across a

@@ -67,10 +67,6 @@ the background instead of assuming both — is what this one is for.
 
 ## Install
 
-> **v0.1.0 has not been tagged yet.** Until it is, the Homebrew, `curl` and
-> Scoop/winget channels below have nothing to download — build from source with
-> `go install`. See [RELEASING.md](RELEASING.md).
-
 **Homebrew:**
 
 ```bash
@@ -93,6 +89,10 @@ Pass options through the pipe with `sh -s --`, e.g.
 ```bash
 go install github.com/SteveVitali/claude-readout/cmd/claude-readout@latest
 ```
+
+A `go install` build reports its version as `dev`: the version, commit and date
+are stamped by the release build, not by the Go toolchain. Use Homebrew or the
+`curl` installer if you want `claude-readout version` to identify itself.
 
 Windows builds ship in the release (`windows/amd64`, `windows/arm64`) and the
 Scoop and winget manifests are generated on every release run, but they are
