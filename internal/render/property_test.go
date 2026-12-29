@@ -22,10 +22,13 @@ import (
 func TestWidthInvariant(t *testing.T) {
 	c := loadCorpus(t)
 	depths := []caps.Depth{caps.TrueColor, caps.Depth256, caps.Depth16, caps.NoColor}
+	fitters := bothFitters(t)
 	for _, state := range statePayloads(t, c) {
-		for i, appearance := range []caps.Appearance{caps.Dark, caps.Light} {
+		for i, fitter := range []string{"default", "classic", "default", "classic"} {
+			appearance := []caps.Appearance{caps.Dark, caps.Light}[i/2]
 			for width := 40; width <= 250; width++ {
 				in := state.input
+				in.Config = fitters[fitter]
 				in.Caps.Appearance = appearance
 				in.Caps.Width = width
 				// The depth is rotated through the sweep rather than nested
@@ -37,13 +40,13 @@ func TestWidthInvariant(t *testing.T) {
 				line := render.Line(in)
 
 				if strings.ContainsAny(line, "\n\r") {
-					t.Fatalf("%s w%d %s %s: output contains a line break: %q",
-						state.name, width, appearance, in.Caps.Depth, line)
+					t.Fatalf("%s %s w%d %s %s: output contains a line break: %q",
+						state.name, fitter, width, appearance, in.Caps.Depth, line)
 				}
-				budget := layout.Budget(width, in.Padding)
+				budget := budgetOf(in)
 				if printed := textwidth.Of(strip(line)); printed > budget {
-					t.Fatalf("%s w%d %s %s: printed %d columns, budget %d: %q",
-						state.name, width, appearance, in.Caps.Depth, printed, budget, line)
+					t.Fatalf("%s %s w%d %s %s: printed %d columns, budget %d: %q",
+						state.name, fitter, width, appearance, in.Caps.Depth, printed, budget, line)
 				}
 			}
 		}
@@ -57,10 +60,12 @@ func TestWidthInvariant(t *testing.T) {
 // come apart exactly here.
 func TestColourDoesNotChangeWidth(t *testing.T) {
 	c := loadCorpus(t)
+	fitters := bothFitters(t)
 	for _, state := range statePayloads(t, c) {
 		for _, depth := range []caps.Depth{caps.TrueColor, caps.Depth256, caps.Depth16} {
 			for width := 40; width <= 250; width++ {
 				coloured := state.input
+				coloured.Config = fitters[[]string{"default", "classic"}[width%2]]
 				coloured.Caps.Width = width
 				coloured.Caps.Depth = depth
 				plain := coloured
@@ -81,20 +86,23 @@ func TestColourDoesNotChangeWidth(t *testing.T) {
 // where you are, and how full the context is.
 func TestLoadBearingSegmentsSurviveEveryWidth(t *testing.T) {
 	c := loadCorpus(t)
-	for _, state := range statePayloads(t, c) {
-		if state.name == "empty" {
-			continue // an empty payload has no model name and no location
-		}
-		for width := 40; width <= 250; width++ {
-			in := state.input
-			in.Caps.Width = width
-			in.Caps.Depth = caps.NoColor
-			line := render.Line(in)
-			if !strings.Contains(line, "◆") {
-				t.Fatalf("%s w%d: lost the model marker: %q", state.name, width, line)
+	for fitter, cfg := range bothFitters(t) {
+		for _, state := range statePayloads(t, c) {
+			if state.name == "empty" {
+				continue // an empty payload has no model name and no location
 			}
-			if !strings.Contains(line, "ctx ") {
-				t.Fatalf("%s w%d: lost the context meter: %q", state.name, width, line)
+			for width := 40; width <= 250; width++ {
+				in := state.input
+				in.Config = cfg
+				in.Caps.Width = width
+				in.Caps.Depth = caps.NoColor
+				line := render.Line(in)
+				if !strings.Contains(line, "◆") {
+					t.Fatalf("%s %s w%d: lost the model marker: %q", fitter, state.name, width, line)
+				}
+				if !strings.Contains(line, "ctx ") {
+					t.Fatalf("%s %s w%d: lost the context meter: %q", fitter, state.name, width, line)
+				}
 			}
 		}
 	}

@@ -67,7 +67,7 @@ The packages, in the order the line flows through them:
 | `internal/config` | TOML load, merge, validate, defaults; the whole precedence chain |
 | `internal/caps` | the four capability axes: background, colour depth, font/`cmap`/tier, width |
 | `internal/segment` | segment builders + the `kind` registry; the glyph sets per tier |
-| `internal/layout` | zones, groups, ranks, and the drop/refill fitter |
+| `internal/layout` | zones, groups, ranks, and the fitter: what shortens, what goes, in what order |
 | `internal/textwidth` | printed width in terminal columns — one rune is not always one column |
 | `internal/paint` | colour models, quantisation, ANSI emission — the only stage that knows about escapes |
 | `internal/theme` | the palettes |
@@ -78,9 +78,14 @@ The packages, in the order the line flows through them:
 
 - **Byte-identity is permanent.** `testdata/golden/` holds 112 cases frozen
   from the verified Python reference. Every one must still reproduce its
-  `stdout` byte-for-byte. A change that alters rendering has to show the change
-  is unreachable under the corpus's pinned environment — or it is a regression,
-  not a feature.
+  `stdout` byte-for-byte under `preset = "classic"`, which is the promise that
+  anyone can have that line back. The default line must equal it too wherever
+  everything fits; the two differ only in what gives when it does not. A change
+  that alters rendering has to show the change is unreachable under both — or it
+  is a regression, not a feature.
+- **The effort level is never hidden, and nothing blinks.** Under the default
+  fitter, effort is on the line at every width from 40 to 250, and no segment
+  visible at one width is hidden at a greater one.
 - **Never wrap, never fail loudly.** Printed width stays inside the budget at
   every width from 40 to 250, output never contains a newline, `render` is
   wrapped in a top-level recover, and the exit status is zero even on garbage
@@ -95,7 +100,9 @@ The packages, in the order the line flows through them:
   stdlib `syscall` behind per-OS build tags rather than `golang.org/x/sys`.
 - **Config is additive and back-compatible.** Keys, environment variable names,
   cache paths and TOML wire names are stable once introduced; a new key is
-  optional and its default is today's behaviour. An unknown key warns and is
+  optional, and an existing file means what it meant. Changing what the default
+  line looks like needs a minor version, a changelog entry and a preset that
+  restores the old one. An unknown key warns and is
   ignored — refusing to render would make every upgrade a two-step.
 - **Detection is a default, never a cage.** Every axis can be pinned.
 - **Tests never touch real user state.** Point `HOME`, `XDG_CONFIG_HOME` and
@@ -134,7 +141,9 @@ If it needs to be built in:
    secondary details as separately-droppable pieces, so the fitter can keep the
    branch and drop the drift counts. Each `Seg` carries its zone, group, rank
    and *uncoloured* text — width is measured from the plain text, so adding
-   colour can never desync the arithmetic (SPEC §13.1).
+   colour can never desync the arithmetic (SPEC §13.1). If the segment can say
+   the same thing in fewer columns, give it `Alts`: each strictly narrower than
+   the last, each with a rank no lower than the segment's own.
 3. **Give it its options.** Add fields to `Spec` in `internal/segment/spec.go`
    with defaults equal to doing nothing, and bind them from TOML in
    `internal/config`. Validation rejects an unknown `kind`; it must not

@@ -7,7 +7,7 @@ actually running in** — including the one without a Nerd Font, and the one on 
 light background — and can prove it.
 
 ```
-◆ Opus 5   ~/…/a-fairly-long-project-name feature/a-descriptive-branch-name +3 ~7 ?2 !1   #428  │  ctx ████████▒▒▒▒▒▒  62%   $4.27   5h ██████▒▒  78% →2h
+◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████████▒▒▒▒▒▒  62%   125k   $4.27 +1284 −396   5h ██████▒▒  78% →2h   7d ███▒▒▒▒▒  41% →2d
 ```
 
 Claude Code hands a JSON blob on stdin to whatever `statusLine.command` names
@@ -134,9 +134,58 @@ is `unicode`, not `ascii`.
 | `nerdfont` | as `extended`, plus branch/model/PR icons | powerline | U+2588, U+2592, U+2502, U+258F…U+2589, U+2591, U+E0A0, U+E0B0, U+E0B1, U+F219, U+F407 |
 
 **Width.** `layout.width`, then `CLAUDE_READOUT_WIDTH`, then `COLUMNS`, then
-`ioctl(TIOCGWINSZ)` on `/dev/tty`, then 100 — less Claude Code's padding and a
-four-column safety margin. `doctor` reports which rung answered, because a
-wrong width is the difference between an elegant line and a wrapped one.
+`ioctl(TIOCGWINSZ)` on `/dev/tty`, then 100 — less Claude Code's padding, which
+it applies on both sides, and a four-column safety margin. `doctor` reports
+which rung answered, because a wrong width is the difference between an elegant
+line and a wrapped one.
+
+## When the window is narrow
+
+The line shortens before it hides anything. **The model and its effort level are
+never hidden**, and the context reading goes only when the three of them no
+longer fit together, below about 40 columns. The same session at four widths:
+
+```
+120  ◆ Opus 5.5 1M xhigh   claude-readout main +2 ~5  │  ctx ███▒▒▒  62%   $4.27   5h ████▒▒  78% →2h   7d ██▒▒▒  41% →2d
+ 80  ◆ Opus 5.5 1M xhigh   claude-readout main +2 ~5  │  ctx ████▒▒▒  62%   $4.27
+ 60  ◆ Opus 5.5 1M xhigh   claude-readout main  │  ctx  62%
+ 40  ◆ Opus 5.5 1M xhigh  │  ctx  62%
+```
+
+What gives, in order:
+
+1. Bars get shorter, since the number beside a bar says the same thing. Names
+   over 32 columns are cut to 32.
+2. Small details go: the renewal date, lines changed, the token count, commits
+   ahead and behind.
+3. The path loses its parents, and folder and branch names are cut further, in
+   the middle: `feature/a-de…branch-name`.
+4. Fast mode, the pull request, the reset countdowns, the weekly limit, the
+   five-hour limit and the cost go. A limit loses its bar before it goes.
+5. The context bar goes and its number stays. Then the dirty counts, the branch
+   and the path go.
+
+A wider window never hides a segment that a narrower one showed; the bars take up
+whatever room is left. To see it with your own configuration:
+
+```bash
+claude-readout preview --state pressure --width 160 --width 120 --width 80 --width 50
+```
+
+Everything about that order is configurable:
+
+| You want | Set |
+|---|---|
+| whole segments kept or dropped, never shortened | `overflow = "drop"` in `[layout]`. Effort can then be dropped too, unless you set `effort_rank = 0` |
+| names cut later, or sooner | a lower or higher `shrink_rank` in `[layout]` |
+| bars that stay full length | `context_min_cells = 14` and `limit_min_cells = 8` in `[meter]` |
+| branch names never cut | `min_width = 200` on the `git` segment |
+| a segment kept longer | a lower `rank`; `0` is never dropped |
+| effort treated as a detail | `effort_rank = 60` on the `model` segment |
+| the 0.1 line back | `preset = "classic"` |
+
+A smaller font is not on the list because a status line cannot choose one: the
+terminal draws every character at the size you set.
 
 ## Configuration
 
@@ -146,7 +195,7 @@ is optional and every default equals the behaviour you get with no file at all.
 time; `claude-readout config dump` prints the resolved result.
 
 ```toml
-preset = "default"            # default | compact | minimal | powerline | ascii
+preset = "default"            # default | compact | minimal | powerline | ascii | classic
 
 [theme]
 appearance  = "auto"          # auto | light | dark
@@ -158,29 +207,36 @@ glyphs      = "auto"          # auto | ascii | unicode | extended | nerdfont
 width        = "auto"         # "auto" or a column count
 zone_divider = true
 jitter_guard = true           # pad numeric fields to their maximum width
+overflow     = "shrink"       # shrink (shorten, then drop) | drop
+shrink_rank  = 65             # names are cut once everything ranked above this has gone
 
 [meter]
-context_cells = 14
-limit_cells   = 8
-warn_at       = 60
-danger_at     = 85
-style         = "shade"       # shade | solid | rule | none
+context_cells     = 14
+limit_cells       = 8
+context_min_cells = 6         # the shortest a bar gets; after that, just the number
+limit_min_cells   = 4
+warn_at           = 60
+danger_at         = 85
+style             = "shade"   # shade | solid | rule | none
 
 # Segments are an ordered list; the order here is the order on the line.
 # `rank` is sacrifice order under width pressure — higher goes first, and
-# rank 0 is never dropped.
+# rank 0 is never dropped. Listing any segment replaces the whole default list,
+# so start from the one `claude-readout config dump` prints.
 [[segment]]
 kind = "model"
 zone = "L"
 rank = 0
 show_context_size = true
+effort_rank = 0               # the effort level's own rank; 60 if overflow is "drop"
 
 [[segment]]
 kind = "path"
 zone = "L"
 rank = 20
 style = "leaf-emphasis"
-max_width = 26
+max_width = 26                # collapse to first/…/leaf beyond this
+min_width = 12                # the shortest a name is cut to; `git` takes this too
 
 [[segment]]
 kind = "context"

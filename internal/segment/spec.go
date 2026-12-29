@@ -5,9 +5,8 @@ package segment
 // the registry is what consumes it — config binds TOML to these fields, it does
 // not define what a segment is.
 //
-// Every option is a plain value with a default equal to the reference
-// implementation's behaviour, so a config that names only `kind` renders
-// exactly what T1 rendered.
+// Every option is a plain value with a default, so a config that names only
+// `kind` renders that segment exactly as the default line does.
 type Spec struct {
 	Kind Kind
 	// Zone is "L" (identity and place) or "R" (the numbers).
@@ -19,12 +18,21 @@ type Spec struct {
 	// ShowContextSize appends the configured window to the model's name when
 	// it is a million tokens or more (kind = "model").
 	ShowContextSize bool
+	// EffortRank is the reasoning effort's own sacrifice order (kind =
+	// "model"). It is separate from Rank because effort is a setting the user
+	// chose and pays for, not a detail of the model's name: 0, the default,
+	// means it is never hidden.
+	EffortRank int
 
 	// PathStyle is "leaf-emphasis" — dim the parents, hold the leaf (§13
 	// rule 7) — or "plain" (kind = "path").
 	PathStyle string
 	// MaxWidth is the width at which a path collapses to first/…/leaf.
 	MaxWidth int
+	// MinWidth is the shortest a name is cut to when the line is out of room
+	// (kind = "path", "git"). At or above the name's own length it means "do
+	// not cut this one".
+	MinWidth int
 
 	// Show names the git counts to render, from
 	// {staged, unstaged, untracked, conflict, ahead, behind} (kind = "git").
@@ -119,6 +127,20 @@ const (
 	DefaultCacheTTLS = 10
 )
 
+// Shrinking defaults (§13.1).
+const (
+	// DefaultShrinkRank puts shortening names after the small details have gone
+	// (ahead/behind at 70 is the last of them) and before anything with a rank
+	// of its own in the list above.
+	DefaultShrinkRank = 65
+	// NameMin is the default `min_width`: enough for five or six characters at
+	// each end of a name, which is where names differ.
+	NameMin = 12
+	// EffortRankClassic is where v0.1 ranked the effort level, and what the
+	// `classic` preset restores.
+	EffortRankClassic = rankBadges
+)
+
 // DefaultSpecs is §8's default segment list. The order here is print order.
 //
 // It carries two kinds §8's table does not name — `pr` and `renew` — because
@@ -129,8 +151,8 @@ func DefaultSpecs() []Spec {
 	return []Spec{
 		{Kind: KindModel, Zone: ZoneLeft, Rank: RankModel, ShowContextSize: true},
 		{Kind: KindPath, Zone: ZoneLeft, Rank: RankPath,
-			PathStyle: PathLeafEmphasis, MaxWidth: PathBudget},
-		{Kind: KindGit, Zone: ZoneLeft, Rank: RankGit, Show: AllGitCounts()},
+			PathStyle: PathLeafEmphasis, MaxWidth: PathBudget, MinWidth: NameMin},
+		{Kind: KindGit, Zone: ZoneLeft, Rank: RankGit, Show: AllGitCounts(), MinWidth: NameMin},
 		{Kind: KindPR, Zone: ZoneLeft, Rank: RankPR},
 		{Kind: KindContext, Zone: ZoneRight, Rank: RankContext, Label: "ctx"},
 		{Kind: KindCost, Zone: ZoneRight, Rank: RankCost},

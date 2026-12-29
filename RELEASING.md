@@ -65,9 +65,9 @@ Topics: `claude-code`, `claude-code-statusline`, `statusline`, `cli`,
 4. **Tag and push:**
 
    ```bash
-   git tag -a v0.1.0 -m "v0.1.0"
+   git tag -a vX.Y.Z -m "vX.Y.Z"
    git push origin main
-   git push origin v0.1.0
+   git push origin vX.Y.Z
    ```
 
 5. **Watch the release workflow.** It re-runs `go test -race ./...` against the
@@ -109,7 +109,7 @@ one tap without any trouble, and the release flow only ever **adds**
 ### Why `brews:` and not `homebrew_casks:`
 
 `brews:` is deprecated in favour of `homebrew_casks:`. Staying on it is a
-deliberate, temporary exception, and it is safe for v0.1.x because GoReleaser
+deliberate, temporary exception, and it is safe for now because GoReleaser
 only removes deprecated options on a major version:
 
 - **Casks are macOS-only in practice**, and this ships `linux/amd64` and

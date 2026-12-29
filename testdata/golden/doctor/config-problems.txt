@@ -3,9 +3,9 @@ Claude Code
   settings.json        ~/.claude/settings.json                    ok
   statusLine.command   /opt/bin/claude-readout render             ok
   padding / refresh    6 / 30s                                    ok
-    note               Claude Code reserves 6 column(s) around the line;
-                       render subtracts them, and the fitter's 4-column safety
-                       margin, from the width.
+    note               Claude Code adds 6 column(s) of padding on each side of
+                       the line; render subtracts both, and the fitter's
+                       4-column safety margin, from the width.
   payload schema       7 of 22 fields read  (Claude Code 2.1.228) ok
     via                sample.json
     note               Not recognised by this build: agent_mode. Every field
@@ -68,8 +68,8 @@ Render
   cold                 2.1ms                                      ok
   warm                 0.9ms                                      ok
   widest output        13 cols at width=auto(80)  -> 0 dropped    ok
-    note               Fits in 13 of 70 columns (terminal width 80, less the 6
-                       column(s) Claude Code reserves and a 4-column safety
+    note               Fits in 13 of 64 columns (terminal width 80, less 6
+                       column(s) of padding on each side and a 4-column safety
                        margin).
 
 13 notes, 5 warnings, 1 error.

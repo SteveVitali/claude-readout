@@ -7,6 +7,46 @@ known not to work" are the two things a first release most owes its readers —
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] — 2026-12-29
+
+The status line now shortens before it hides anything, and the effort level is
+always on it.
+
+### Changed
+
+- **The effort level is never hidden.** v0.1 treated it as a detail of the
+  model's name, so an ordinary 100-column window could turn `Opus 5.5 1M high`
+  into `Opus 5.5 1M`. It now stays at every width.
+- **A line that does not fit is shortened first.** Bars get shorter, the path
+  loses its parents and long names are cut in the middle; segments are dropped
+  only in turn with that, in one fixed order. Where everything already fitted,
+  the line is unchanged, byte for byte.
+- **Widening the window never hides a segment.** v0.1 dropped segments and then
+  refilled the gaps, so a segment could appear, vanish and reappear as a window
+  grew.
+- `doctor` reports how many pieces of the line were shortened as well as how
+  many were dropped.
+
+`preset = "classic"` restores the 0.1 line. A config file that lists its own
+segments keeps them, their order and their ranks, and gets the new shortening
+unless it sets that preset or `overflow = "drop"`.
+
+### Added
+
+- `[layout] overflow` (`shrink` or `drop`) and `shrink_rank`, for whether and
+  when names are shortened.
+- `[meter] context_min_cells` and `limit_min_cells`, the shortest each bar gets
+  before it gives way to its number.
+- `effort_rank` on the `model` segment, 0 by default and 60 under
+  `overflow = "drop"`, and `min_width` on `path` and `git`.
+- The `classic` preset.
+
+### Fixed
+
+- **`statusLine.padding` is subtracted from both sides.** Claude Code pads the
+  left and the right, and v0.1.0 allowed for one of them, so with any padding
+  set a line that filled its budget had its end replaced by `…`.
+
 ## [0.1.0] — 2026-08-20
 
 First release. Ported from a working Python prototype, byte-for-byte: the Go
@@ -122,4 +162,5 @@ seam between two pieces that were individually correct.
   recorded and held at that value by a test rather than waived.
 - Scoop and winget manifests are generated but not published.
 
+[0.2.0]: https://github.com/SteveVitali/claude-readout/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/SteveVitali/claude-readout/releases/tag/v0.1.0

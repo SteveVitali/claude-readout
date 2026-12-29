@@ -9,6 +9,7 @@ import (
 
 	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/config"
+	"github.com/SteveVitali/claude-readout/internal/layout"
 	"github.com/SteveVitali/claude-readout/internal/segment"
 )
 
@@ -296,6 +297,37 @@ func TestUserPathLadder(t *testing.T) {
 	}
 }
 
+// Effort is kept at every width by making the rest of the line shorter. A line
+// that cannot get shorter ranks it where v0.1 did, whoever wrote the segment
+// list: a preset that only worked with the built-in list would not restore
+// anything for the people most likely to want it to.
+func TestEffortRankFollowsOverflow(t *testing.T) {
+	const ownList = "\n[[segment]]\nkind = \"model\"\n\n[[segment]]\nkind = \"context\"\n"
+	for _, tc := range []struct {
+		name, body string
+		want       int
+	}{
+		{"nothing set", "", 0},
+		{"own list", ownList, 0},
+		{"classic", "preset = \"classic\"\n", 60},
+		{"classic, own list", "preset = \"classic\"\n" + ownList, 60},
+		{"drop", "[layout]\noverflow = \"drop\"\n", 60},
+		{"drop, own list", "[layout]\noverflow = \"drop\"\n" + ownList, 60},
+		{"drop, compact", "preset = \"compact\"\n[layout]\noverflow = \"drop\"\n", 60},
+		{"drop, minimal", "preset = \"minimal\"\n[layout]\noverflow = \"drop\"\n", 60},
+		{"drop, every row rejected", "[layout]\noverflow = \"drop\"\n[[segment]]\nkind = \"weather\"\n", 60},
+		{"classic, shrinking after all", "preset = \"classic\"\n[layout]\noverflow = \"shrink\"\n", 0},
+		{"drop, set to 0", "[layout]\noverflow = \"drop\"\n[[segment]]\nkind = \"model\"\neffort_rank = 0\n", 0},
+		{"shrink, set to 40", "[[segment]]\nkind = \"model\"\neffort_rank = 40\n", 40},
+	} {
+		r, _ := newFixture(t).user(tc.body).load()
+		if r.Segments[0].Kind != segment.KindModel || r.Segments[0].EffortRank != tc.want {
+			t.Errorf("%s: first row is %s with effort_rank %d, want model with %d",
+				tc.name, r.Segments[0].Kind, r.Segments[0].EffortRank, tc.want)
+		}
+	}
+}
+
 // The project file is found by walking up, so a config at the repository root
 // applies to every directory in it.
 func TestProjectConfigFoundByWalkingUp(t *testing.T) {
@@ -335,6 +367,18 @@ func TestPresets(t *testing.T) {
 			want := []segment.Kind{segment.KindModel, segment.KindPath, segment.KindContext}
 			if !reflect.DeepEqual(kinds, want) {
 				t.Errorf("minimal segments = %v, want %v", kinds, want)
+			}
+		}},
+		// The one line that gets v0.1 back: its fitter, and its opinion of
+		// effort. The corpus holds what it draws; this holds what it sets.
+		{config.PresetClassic, func(t *testing.T, r config.Resolved) {
+			if r.Layout.Overflow != layout.Drop {
+				t.Errorf("classic overflow = %q, want %q", r.Layout.Overflow, layout.Drop)
+			}
+			want := segment.DefaultSpecs()
+			want[0].EffortRank = 60
+			if !reflect.DeepEqual(r.Segments, want) {
+				t.Errorf("classic segments = %+v, want the default list with effort_rank 60", r.Segments)
 			}
 		}},
 		{config.PresetPowerline, func(t *testing.T, r config.Resolved) {

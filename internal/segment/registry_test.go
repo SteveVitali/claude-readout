@@ -123,16 +123,16 @@ func TestGitShowFiltersCounts(t *testing.T) {
 	spec.Show = []string{ShowStaged}
 	segs := Build(s, st, []Spec{spec})
 
-	if len(segs) != 1 {
-		t.Fatalf("got %d segments, want only the branch (drift is not shown)", len(segs))
+	if len(segs) != 2 {
+		t.Fatalf("got %d segments, want the branch and its counts (drift is not shown)", len(segs))
 	}
-	plain := segs[0].Plain
+	plain := segs[1].Plain
 	if !strings.Contains(plain, "+2") {
-		t.Errorf("branch %q lost the staged count it was told to show", plain)
+		t.Errorf("counts %q lost the staged count they were told to show", plain)
 	}
 	for _, unwanted := range []string{"~5", "?1", "!1"} {
 		if strings.Contains(plain, unwanted) {
-			t.Errorf("branch %q shows %q, which is not in the show list", plain, unwanted)
+			t.Errorf("counts %q show %q, which is not in the show list", plain, unwanted)
 		}
 	}
 }

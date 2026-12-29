@@ -312,8 +312,13 @@ func effectivePreset(layers ...File) string {
 }
 
 // defaultFile is the built-in layer in wire form, so that the merge starts
-// from a File with every key set and resolve never has to invent a fallback.
-func defaultFile() File { return toFile(Default()) }
+// from a File with every key set, bar the one default that depends on another
+// key (see builtinRows).
+func defaultFile() File {
+	f := toFile(Default())
+	f.Segments = builtinRows(segment.DefaultSpecs())
+	return f
+}
 
 func itoa(i int) string { return strconv.Itoa(i) }
 

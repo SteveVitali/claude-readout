@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/SteveVitali/claude-readout/internal/config"
+	"github.com/SteveVitali/claude-readout/internal/layout"
 	"github.com/SteveVitali/claude-readout/internal/segment"
 )
 
@@ -54,13 +55,19 @@ func customised() config.Resolved {
 	r.Theme = config.Theme{
 		Appearance: "light", Palette: "primer", ColorDepth: "256", Glyphs: "ascii",
 	}
-	r.Layout = config.Layout{Width: config.Width{Cols: 137}, ZoneDivider: false, JitterGuard: false}
+	r.Layout = config.Layout{Width: config.Width{Cols: 137}, ZoneDivider: false, JitterGuard: false,
+		Overflow: layout.Drop, ShrinkRank: 41}
 	r.Meter = segment.Meter{
-		ContextCells: 9, LimitCells: 5, WarnAt: 55, DangerAt: 91, Style: segment.MeterSolid,
+		ContextCells: 9, LimitCells: 5, ContextMinCells: 3, LimitMinCells: 2,
+		WarnAt: 55, DangerAt: 91, Style: segment.MeterSolid,
 	}
 	r.Segments = []segment.Spec{
 		{Kind: segment.KindContext, Zone: segment.ZoneLeft, Rank: 3, Label: "used"},
-		{Kind: segment.KindGit, Zone: segment.ZoneRight, Rank: 7, Show: []string{"staged", "behind"}},
+		{Kind: segment.KindModel, Zone: segment.ZoneRight, Rank: 5, EffortRank: 33},
+		{Kind: segment.KindPath, Zone: segment.ZoneLeft, Rank: 6, PathStyle: segment.PathPlain,
+			MaxWidth: 31, MinWidth: 9},
+		{Kind: segment.KindGit, Zone: segment.ZoneRight, Rank: 7, Show: []string{"staged", "behind"},
+			MinWidth: 21},
 		{Kind: segment.KindRateLimit, Zone: segment.ZoneRight, Rank: 11,
 			Window: segment.WindowSevenDay, ShowReset: false, Label: "week"},
 	}

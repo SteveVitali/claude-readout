@@ -6,7 +6,6 @@ import (
 
 	"github.com/SteveVitali/claude-readout/internal/caps"
 	"github.com/SteveVitali/claude-readout/internal/config"
-	"github.com/SteveVitali/claude-readout/internal/layout"
 	"github.com/SteveVitali/claude-readout/internal/render"
 	"github.com/SteveVitali/claude-readout/internal/segment"
 	"github.com/SteveVitali/claude-readout/internal/textwidth"
@@ -34,6 +33,21 @@ func configs() map[string]config.Resolved {
 		"everything at heat": with(func(r *config.Resolved) { r.Meter.WarnAt, r.Meter.DangerAt = 0, 0 }),
 		"minimal preset":     preset(config.PresetMinimal),
 		"compact preset":     preset(config.PresetCompact),
+		"classic preset":     preset(config.PresetClassic),
+		"no floors": with(func(r *config.Resolved) {
+			r.Meter.ContextMinCells, r.Meter.LimitMinCells = 0, 0
+			for i := range r.Segments {
+				r.Segments[i].MinWidth = 1
+			}
+		}),
+		"nothing shortens": with(func(r *config.Resolved) {
+			r.Meter.ContextMinCells, r.Meter.LimitMinCells = 64, 64
+			for i := range r.Segments {
+				r.Segments[i].MinWidth = 1000
+			}
+		}),
+		"names shorten first": with(func(r *config.Resolved) { r.Layout.ShrinkRank = 1000 }),
+		"names shorten last":  with(func(r *config.Resolved) { r.Layout.ShrinkRank = 0 }),
 		"all one rank": with(func(r *config.Resolved) {
 			for i := range r.Segments {
 				r.Segments[i].Rank = 5
@@ -84,24 +98,26 @@ func TestWidthInvariantHoldsUnderEveryConfig(t *testing.T) {
 	c := loadCorpus(t)
 	states := statePayloads(t, c)
 	for name, cfg := range configs() {
-		for _, state := range states {
-			for width := 40; width <= 250; width++ {
-				in := state.input
-				in.Caps.Width = width
-				in.Config = cfg
-				line := render.Line(in)
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, state := range states {
+				for width := 40; width <= 250; width++ {
+					in := state.input
+					in.Caps.Width = width
+					in.Config = cfg
+					line := render.Line(in)
 
-				if strings.ContainsAny(line, "\n\r") {
-					t.Fatalf("%s / %s w%d: output contains a line break: %q",
-						name, state.name, width, line)
-				}
-				budget := layout.Budget(width, in.Padding)
-				if printed := textwidth.Of(strip(line)); printed > budget {
-					t.Fatalf("%s / %s w%d: printed %d columns, budget %d: %q",
-						name, state.name, width, printed, budget, line)
+					if strings.ContainsAny(line, "\n\r") {
+						t.Fatalf("%s w%d: output contains a line break: %q", state.name, width, line)
+					}
+					budget := budgetOf(in)
+					if printed := textwidth.Of(strip(line)); printed > budget {
+						t.Fatalf("%s w%d: printed %d columns, budget %d: %q",
+							state.name, width, printed, budget, line)
+					}
 				}
 			}
-		}
+		})
 	}
 }
 
@@ -355,7 +371,7 @@ func TestWidthInvariantHoldsWithAnOverlongCustomSegment(t *testing.T) {
 			if strings.ContainsAny(line, "\n\r") {
 				t.Fatalf("%s w%d: output contains a line break: %q", state.name, width, line)
 			}
-			budget := layout.Budget(width, in.Padding)
+			budget := budgetOf(in)
 			if printed := textwidth.Of(strip(line)); printed > budget {
 				t.Fatalf("%s w%d: printed %d columns, budget %d: %q",
 					state.name, width, printed, budget, line)

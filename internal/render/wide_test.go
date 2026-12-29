@@ -38,7 +38,7 @@ func TestWidthInvariantHoldsForWideCharacters(t *testing.T) {
 				if strings.ContainsAny(line, "\n\r") {
 					t.Fatalf("%s %s w%d: output contains a line break: %q", state.name, tier, width, line)
 				}
-				budget := layout.Budget(width, in.Padding)
+				budget := budgetOf(in)
 				if printed := textwidth.Of(strip(line)); printed > budget {
 					t.Fatalf("%s %s w%d: printed %d columns, budget %d: %q",
 						state.name, tier, width, printed, budget, strip(line))
@@ -77,7 +77,7 @@ func TestTruncationOfWideTextStaysInsideTheBudget(t *testing.T) {
 	for width := 40; width <= 120; width++ {
 		in.Caps.Width = width
 		line := render.Line(in)
-		budget := layout.Budget(width, in.Padding)
+		budget := budgetOf(in)
 		if printed := textwidth.Of(line); printed > budget {
 			t.Fatalf("w%d: printed %d columns, budget %d: %q", width, printed, budget, line)
 		}

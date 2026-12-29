@@ -338,12 +338,12 @@ func TestInstallLifecycle(t *testing.T) {
 		}
 	}
 	// The sandbox's settings.json sets `padding: 1`, so the budget is the
-	// default width less that column and less the fitter's own margin
-	// (§6.4 rung 5). Asserting the tighter number is what proves `render`
+	// default width less that column on each side and less the fitter's own
+	// margin (§6.4 rung 5). Asserting the tighter number is what proves `render`
 	// read the host's claim rather than assuming nobody made one.
-	if width := textwidth.Of(plain); width > layout.Budget(100, 1) {
+	if width := textwidth.Of(plain); width > layout.Budget(100, 1, layout.Defaults()) {
 		t.Errorf("rendered %d columns with no terminal to measure; the budget with the host's padding is %d: %q",
-			width, layout.Budget(100, 1), plain)
+			width, layout.Budget(100, 1, layout.Defaults()), plain)
 	}
 
 	// 6. And the diagnosis now describes the install it just performed.

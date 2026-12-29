@@ -372,7 +372,7 @@ func TestRenderSubtractsTheHostsPadding(t *testing.T) {
 	}
 
 	for _, padding := range []int{0, 1, 4, 6, 12} {
-		budget := layout.Budget(60, padding)
+		budget := layout.Budget(60, padding, layout.Defaults())
 		if got := widthAt(padding); got > budget {
 			t.Errorf("padding %d: printed %d columns, budget %d", padding, got, budget)
 		}

@@ -78,6 +78,8 @@ Key semantics:
 | "The bar looks jagged / has boxes in it" | the **Font** block — which codepoints are MISSING, and the selected tier | nothing, usually: the tier already degraded correctly. If they pinned `theme.glyphs` to something their font cannot draw, unpin it |
 | "The colours are unreadable / it's painting dark on dark" | **background** and its `via` row | if `via` is a config file or the default, run `claude-readout theme probe` from their terminal; if they are in tmux, pin `theme.appearance` in config |
 | "The line wraps" | **width** — which rung answered, and the widest-output row | set `layout.width` to their real terminal width |
+| "Something disappears / is cut when my window is narrow" | the widest-output row — how many pieces were shortened and dropped | that is the fitter working. Change what gives first: a segment's `rank`, `[layout] overflow` and `shrink_rank`, `[meter] context_min_cells`, `min_width` on `path` and `git`. The README's *When the window is narrow* has the table. Check the result with `preview --width N` |
+| "It looked different before I upgraded to 0.2" | — | `preset = "classic"` restores the 0.1 line, including for a config that lists its own segments |
 | "Nothing shows up at all" | **statusLine.command** under Claude Code | `claude-readout init`; on Windows check the path uses forward slashes |
 | "It's slow" | the **Render** rows | `cold` exceeding 10 ms is expected — that is the first render of a session paying for the answers it then caches. `warm` is the number that matters |
 

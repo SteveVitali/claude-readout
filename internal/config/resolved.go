@@ -38,10 +38,13 @@ type Layout struct {
 	Width       Width
 	ZoneDivider bool
 	JitterGuard bool
+	Overflow    layout.Overflow
+	ShrinkRank  int
 }
 
-// Default is the built-in layer: the bottom of §8's precedence chain, and
-// exactly the reference implementation's behaviour.
+// Default is the built-in layer: the bottom of §8's precedence chain. The
+// `classic` preset is the reference implementation's behaviour; this differs
+// from it in what a line gives up when it does not fit (§13.1).
 func Default() Resolved {
 	return Resolved{
 		Preset: PresetDefault,
@@ -55,6 +58,8 @@ func Default() Resolved {
 			Width:       Width{},
 			ZoneDivider: true,
 			JitterGuard: true,
+			Overflow:    layout.Shrink,
+			ShrinkRank:  segment.DefaultShrinkRank,
 		},
 		Meter:    segment.DefaultMeter(),
 		Segments: segment.DefaultSpecs(),
@@ -75,11 +80,11 @@ func (r Resolved) Override() caps.Override {
 // LayoutOptions is the fitter's half of `[layout]`, plus the glyph tier the
 // divider and the truncation marker are drawn from.
 func (r Resolved) LayoutOptions(c caps.Caps) layout.Options {
-	return layout.Options{ZoneDivider: r.Layout.ZoneDivider, Tier: c.Tier}
+	return layout.Options{ZoneDivider: r.Layout.ZoneDivider, Overflow: r.Layout.Overflow, Tier: c.Tier}
 }
 
 // Style is the painter's half: the palette for the resolved appearance, the
-// meter geometry, and the jitter guard.
+// meter geometry, the jitter guard, and whether segments may shrink.
 func (r Resolved) Style(c caps.Caps) segment.Style {
 	return segment.Style{
 		Caps:        c,
@@ -87,5 +92,7 @@ func (r Resolved) Style(c caps.Caps) segment.Style {
 		Painter:     paint.Painter{Mode: c.Depth.PaintMode()},
 		Meter:       r.Meter,
 		JitterGuard: r.Layout.JitterGuard,
+		Shrink:      r.Layout.Overflow == layout.Shrink,
+		ShrinkRank:  r.Layout.ShrinkRank,
 	}
 }

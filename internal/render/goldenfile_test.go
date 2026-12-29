@@ -117,6 +117,7 @@ func (gc goldenCase) input(t *testing.T) render.Input {
 			Width:      gc.Width,
 		},
 		Padding: gc.Padding,
+		Config:  corpusConfig(t),
 	}
 }
 

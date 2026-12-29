@@ -51,7 +51,31 @@ type Seg struct {
 	Zone  string
 	Group string
 	Dep   string
+	// Alts are tighter ways to say the same thing, widest first and each one
+	// strictly narrower than the last. Empty means the segment has one form and
+	// can only be kept or dropped.
+	Alts []Alt
 }
+
+// Alt is one tighter form of a segment: a shorter bar, a name cut in the
+// middle, a reading without its bar.
+//
+// Rank puts the step on the same sacrifice scale as dropping a segment, so
+// there is one order to reason about rather than two: highest goes first,
+// whether what goes is three cells of a bar or a whole segment (§13.1).
+type Alt struct {
+	Text  string
+	Plain string
+	Rank  int
+	// Sticky marks a step that loses a fact rather than some length. The
+	// fitter hands spare columns back to the steps that are not sticky: a bar
+	// may lengthen as others leave, but a word that has gone stays gone until
+	// the window is wide enough for it, or it would blink as the window moves.
+	Sticky bool
+}
+
+// Cost is the printed width of this form, measured exactly as Seg.Cost is.
+func (a Alt) Cost() int { return textwidth.Of(a.Plain) }
 
 // Cost is the printed width of the segment, counted in the columns a terminal
 // advances. Not bytes — the glyphs here are three bytes each — and not runes
@@ -88,12 +112,19 @@ type Style struct {
 	// JitterGuard pads numeric fields to their maximum width, so the line
 	// never twitches sideways as a value crosses 10% (§13 rule 5).
 	JitterGuard bool
+	// Shrink builds the tighter forms the shrinking fitter chooses between
+	// ([layout] overflow = "shrink"). Off, every segment has exactly one form.
+	Shrink bool
+	// ShrinkRank is where names are shortened in the sacrifice order
+	// ([layout] shrink_rank).
+	ShrinkRank int
 }
 
-// DefaultStyle is the painting half of the reference implementation's
-// behaviour: the [meter] defaults and the jitter guard on.
+// DefaultStyle is the default painting: the [meter] defaults, the jitter guard
+// on, and segments that can shrink.
 func DefaultStyle(c caps.Caps, p theme.Palette, painter paint.Painter) Style {
-	return Style{Caps: c, Palette: p, Painter: painter, Meter: DefaultMeter(), JitterGuard: true}
+	return Style{Caps: c, Palette: p, Painter: painter, Meter: DefaultMeter(), JitterGuard: true,
+		Shrink: true, ShrinkRank: DefaultShrinkRank}
 }
 
 func (st Style) muted(t string) string     { return st.Painter.Paint(t, st.Palette.Muted) }
@@ -244,6 +275,27 @@ func (st Style) meterField(label string, pct float64, cells int) (text, plain st
 		plain += repeat(" ", cells) + " "
 	}
 	return text + st.pctText(pct), plain + st.pctDigits(pct)
+}
+
+// meterSeg is a metered reading and its tighter forms: the bar a cell shorter
+// each time down to floor, and then no bar. The caller names the segment.
+//
+// Every step keeps the reading. The bar is the redundant half of a meter —
+// which is why the design can promise to read without colour — and so it is the
+// first thing on the line worth making smaller.
+func (st Style) meterSeg(spec Spec, label string, pct float64, cells, floor, barRank int) Seg {
+	text, plain := st.meterField(label, pct, cells)
+	seg := Seg{Text: text, Plain: plain, Rank: spec.Rank}
+	if !st.Shrink || cells <= 0 || st.Meter.Style == MeterNone {
+		return seg
+	}
+	for n := cells - 1; n >= max(floor, 1); n-- {
+		text, plain := st.meterField(label, pct, n)
+		seg.Alts = append(seg.Alts, Alt{Text: text, Plain: plain, Rank: rankOf(spec, rankBar)})
+	}
+	text, plain = st.meterField(label, pct, 0)
+	seg.Alts = append(seg.Alts, Alt{Text: text, Plain: plain, Rank: rankOf(spec, barRank)})
+	return seg
 }
 
 // pctText is the meter's reading in its darker tone (§13 rule 4).

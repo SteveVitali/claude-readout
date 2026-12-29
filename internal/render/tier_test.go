@@ -116,7 +116,7 @@ func tierDerivable(t *testing.T, tc corpus.Case, tier caps.Tier, recorded, deriv
 		Payload: in.Payload, Git: in.Git, Renewal: in.Renewal,
 		Now: in.Now, Home: in.Home,
 	}, cfg.Style(in.Caps), cfg.Segments)
-	budget := layout.Budget(in.Caps.Width, in.Padding)
+	budget := budgetOf(in)
 	if layout.WidthOf(segs, cfg.LayoutOptions(in.Caps)) > budget {
 		return false // the fitter did something; the derivation cannot know what
 	}
@@ -196,9 +196,9 @@ func TestTierStaysInsideItsRepertoire(t *testing.T) {
 							tier, state.name, width, r, line)
 					}
 				}
-				if printed := textwidth.Of(line); printed > layout.Budget(width, in.Padding) {
+				if printed := textwidth.Of(line); printed > budgetOf(in) {
 					t.Fatalf("%s %s w%d: printed %d columns, budget %d",
-						tier, state.name, width, printed, layout.Budget(width, in.Padding))
+						tier, state.name, width, printed, budgetOf(in))
 				}
 				if strings.ContainsAny(line, "\n\r") {
 					t.Fatalf("%s %s w%d: output contains a line break", tier, state.name, width)
@@ -263,8 +263,8 @@ func TestTruncationMarkerFollowsTheTier(t *testing.T) {
 		if !strings.HasSuffix(line, marker) {
 			t.Errorf("tier %s: truncated line does not end in %q: %q", tier, marker, line)
 		}
-		if printed := textwidth.Of(line); printed > layout.Budget(in.Caps.Width, in.Padding) {
-			t.Errorf("tier %s: truncated to %d columns, budget %d", tier, printed, layout.Budget(in.Caps.Width, in.Padding))
+		if printed := textwidth.Of(line); printed > budgetOf(in) {
+			t.Errorf("tier %s: truncated to %d columns, budget %d", tier, printed, budgetOf(in))
 		}
 	}
 }

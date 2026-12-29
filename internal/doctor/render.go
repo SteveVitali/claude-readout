@@ -164,13 +164,13 @@ func (d Deps) widest(cfg config.Resolved, detected caps.Detection, padding int) 
 	opts := cfg.LayoutOptions(detected.Caps)
 	segs := buildSample(cfg, detected)
 	full := layout.WidthOf(segs, opts)
-	budget := layout.Budget(detected.Width, padding)
+	budget := layout.Budget(detected.Width, padding, opts)
 	kept := layout.Fit(segs, budget, opts)
 	printed := layout.WidthOf(kept, opts)
 
 	f := Finding{ID: "render.widest", Label: "widest output", Status: OK}.
-		withValue("%d cols at width=%s  -> %d dropped",
-			full, widthSpelling(cfg, detected), len(segs)-len(kept))
+		withValue("%d cols at width=%s  -> %s",
+			full, widthSpelling(cfg, detected), givenUp(segs, kept))
 
 	if printed > budget {
 		return f.fail(manualFix("render.widest.overflow",
@@ -179,12 +179,38 @@ func (d Deps) widest(cfg config.Resolved, detected caps.Detection, padding int) 
 				"the line must never be allowed to wrap.", printed, budget))
 	}
 	if padding > 0 {
-		return f.note("Fits in %d of %d columns (terminal width %d, less the %d column(s) "+
-			"Claude Code reserves and a %d-column safety margin).",
+		return f.note("Fits in %d of %d columns (terminal width %d, less %d column(s) of "+
+			"padding on each side and a %d-column safety margin).",
 			printed, budget, detected.Width, padding, safetyMargin)
 	}
 	return f.note("Fits in %d of %d columns (terminal width %d, less a %d-column safety margin).",
 		printed, budget, detected.Width, safetyMargin)
+}
+
+// givenUp says what fitting cost: how many pieces of the line are shorter than
+// they would like to be, and how many are not there at all.
+func givenUp(segs, kept []segment.Seg) string {
+	// Two rows of one kind share a key, so a piece is at full length if any
+	// segment with its key is that long.
+	type piece struct {
+		key  string
+		cost int
+	}
+	natural := make(map[piece]bool, len(segs))
+	for _, s := range segs {
+		natural[piece{s.Key, s.Cost()}] = true
+	}
+	shortened := 0
+	for _, s := range kept {
+		if !natural[piece{s.Key, s.Cost()}] {
+			shortened++
+		}
+	}
+	dropped := fmt.Sprintf("%d dropped", len(segs)-len(kept))
+	if shortened == 0 {
+		return dropped
+	}
+	return fmt.Sprintf("%d shortened, %s", shortened, dropped)
 }
 
 // buildSample builds the sample session's segments with the real style and the

@@ -9,9 +9,9 @@ import (
 	"github.com/SteveVitali/claude-readout/internal/segment"
 )
 
-// opts is the default [layout] table: the reference behaviour, with the zone
-// divider on. The tests that care about the divider set their own.
-var opts = layout.Defaults()
+// opts is the reference behaviour: the zone divider on, and v0.1's fitter,
+// which keeps or drops whole segments. shrink_test.go covers the default one.
+var opts = layout.Options{ZoneDivider: true, Overflow: layout.Drop}
 
 // seg builds a segment whose printed text is n columns of a repeated letter,
 // so widths in these tests are readable at a glance.
@@ -30,22 +30,33 @@ func keys(segs []segment.Seg) string {
 
 func TestBudget(t *testing.T) {
 	for _, tc := range []struct {
-		width, padding, want int
+		width, padding int
+		drop, shrink   int
 	}{
-		{100, 0, 96},
-		{120, 0, 116},
-		{60, 0, 56},
-		{100, 2, 94},
+		{100, 0, 96, 96},
+		{120, 0, 116, 116},
+		{60, 0, 56, 56},
+		// Claude Code pads both sides. Measured against 2.1.358 with a ruler
+		// for a status line: at padding 1 in 80 columns, 74 printed whole and
+		// 75 had its end cut off.
+		{80, 1, 74, 74},
+		{80, 2, 72, 72},
+		{100, 2, 92, 92},
 		// The floor: dropping past this stops helping, so the budget stops
 		// shrinking (and the fitter shows a slightly wide line instead of an
-		// empty one).
-		{44, 0, 40},
-		{40, 0, 40},
-		{10, 0, 40},
-		{100, 200, 40},
+		// empty one). A line that can shrink has somewhere to go, and keeps
+		// following the window down.
+		{44, 0, 40, 40},
+		{40, 0, 40, 36},
+		{30, 0, 40, 26},
+		{10, 0, 40, 20},
+		{100, 200, 40, 20},
 	} {
-		if got := layout.Budget(tc.width, tc.padding); got != tc.want {
-			t.Errorf("Budget(%d, %d) = %d, want %d", tc.width, tc.padding, got, tc.want)
+		if got := layout.Budget(tc.width, tc.padding, opts); got != tc.drop {
+			t.Errorf("drop: Budget(%d, %d) = %d, want %d", tc.width, tc.padding, got, tc.drop)
+		}
+		if got := layout.Budget(tc.width, tc.padding, layout.Defaults()); got != tc.shrink {
+			t.Errorf("shrink: Budget(%d, %d) = %d, want %d", tc.width, tc.padding, got, tc.shrink)
 		}
 	}
 }

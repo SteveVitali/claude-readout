@@ -104,7 +104,7 @@ func TestBuildRanks(t *testing.T) {
 		byRank[s.Rank] = append(byRank[s.Rank], s.Key)
 	}
 	expectedTies := map[int]int{
-		0:          2, // the model and the context meter are both load-bearing
+		0:          3, // the model, its effort and the context meter are load-bearing
 		rankResets: 2, // the two reset countdowns
 	}
 	for rank, keys := range byRank {
@@ -134,7 +134,8 @@ func TestBuildFullLine(t *testing.T) {
 		"model=◆ Opus 5 1M",
 		"badges=high · fast",
 		"path=~/demo-project",
-		"branch=main +2 ~5 ?1 !1",
+		"branch=main",
+		"counts=+2 ~5 ?1 !1",
 		"drift=›2 ‹3",
 		"pr=#1234",
 		"ctx=ctx                 34%",

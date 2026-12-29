@@ -25,13 +25,17 @@ func TestRenderP99(t *testing.T) {
 		t.Skip("timing test")
 	}
 	c := loadCorpus(t)
+	shipped := loadedConfig(t, "")
 	inputs := make([]render.Input, 0, len(c.Cases)*8)
 	for _, tc := range c.Cases {
 		in := inputFor(t, tc)
+		// The default config, not the corpus's: this is a promise about the
+		// line people run, and the shrinking fitter is the one with more to do.
+		in.Config = shipped
 		inputs = append(inputs, in)
 		// Every tier. The eighth-block ramp adds an index computation and a
 		// slice read per meter, and the ascii tier renders a wider ellipsis
-		// that can send the fitter back round its refill pass — neither is
+		// that changes how far down its ladder the fitter goes — neither is
 		// free, so neither is assumed to be (§6.3).
 		for _, tier := range []caps.Tier{caps.ASCII, caps.Extended, caps.NerdFont} {
 			retiered := in

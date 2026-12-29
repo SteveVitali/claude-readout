@@ -110,7 +110,7 @@ const (
 //
 // v0.1.0 ships one: Primer, the palette the reference implementation arrived
 // at and the only one whose contrast has been measured (§13 rule 4, Appendix
-// A). §8 also names solarized, nord, gruvbox and mono; those are v0.2.0 work
+// A). §8 also names solarized, nord, gruvbox and mono; those are planned
 // and a config that asks for one is told so rather than silently given Primer.
 const Primer = "primer"
 
