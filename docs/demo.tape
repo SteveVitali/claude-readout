@@ -69,6 +69,18 @@ Enter
 Sleep 7s
 
 Hide
+Type "clear"
+Enter
+Sleep 1s
+Show
+
+# 4. The same session in narrower and narrower windows. Bars and names shorten
+#    before anything goes, and the model and its effort never do.
+Type "claude-readout preview --state pressure --width 160 --width 120 --width 80 --width 50"
+Enter
+Sleep 9s
+
+Hide
 Type 'rm -rf "$DEMO_HOME"'
 Enter
 Sleep 1s

@@ -1,6 +1,9 @@
 package config
 
-import "github.com/SteveVitali/claude-readout/internal/segment"
+import (
+	"github.com/SteveVitali/claude-readout/internal/layout"
+	"github.com/SteveVitali/claude-readout/internal/segment"
+)
 
 // Presets are §8's `preset` key: a named bundle of defaults, sitting directly
 // above the built-in layer and below every file the user wrote. So a preset
@@ -15,12 +18,14 @@ const (
 	PresetMinimal   = "minimal"
 	PresetPowerline = "powerline"
 	PresetASCII     = "ascii"
+	PresetClassic   = "classic"
 )
 
 // Presets is the set a `preset` value is validated against, in the order
 // `config` output lists them.
 func Presets() []string {
-	return []string{PresetDefault, PresetCompact, PresetMinimal, PresetPowerline, PresetASCII}
+	return []string{PresetDefault, PresetCompact, PresetMinimal, PresetPowerline, PresetASCII,
+		PresetClassic}
 }
 
 // presetFile is the layer a preset contributes. An unknown name contributes
@@ -42,7 +47,7 @@ func presetFile(name string) File {
 		// path), and nothing else.
 		return File{
 			Meter: MeterFile{ContextCells: ptr(10)},
-			Segments: segmentFiles([]segment.Spec{
+			Segments: builtinRows([]segment.Spec{
 				segment.DefaultSpecFor(segment.KindModel, ""),
 				segment.DefaultSpecFor(segment.KindPath, ""),
 				segment.DefaultSpecFor(segment.KindContext, ""),
@@ -56,6 +61,12 @@ func presetFile(name string) File {
 	case PresetASCII:
 		// A complete, supported experience, not a punishment (§13.2).
 		return File{Theme: ThemeFile{Glyphs: ptr("ascii")}}
+	case PresetClassic:
+		// v0.1's line: whole segments are kept or dropped, and effort is a
+		// detail like any other. It says nothing about segments, so it means
+		// the same to someone who lists their own. The frozen corpus renders
+		// under this preset, which makes it a promise.
+		return File{Layout: LayoutFile{Overflow: ptr(string(layout.Drop))}}
 	}
 	return File{}
 }
@@ -69,7 +80,18 @@ func withPath(specs []segment.Spec, fn func(*segment.Spec)) []SegmentFile {
 			fn(&out[i])
 		}
 	}
-	return segmentFiles(out)
+	return builtinRows(out)
+}
+
+// builtinRows is a segment list this program supplies rather than the user. It
+// leaves open the one default that depends on another key: effort_rank follows
+// `[layout] overflow`, which a layer above may still set.
+func builtinRows(specs []segment.Spec) []SegmentFile {
+	rows := segmentFiles(specs)
+	for i := range rows {
+		rows[i].EffortRank = nil
+	}
+	return rows
 }
 
 // segmentFiles turns resolved specs back into wire rows, so a preset can be

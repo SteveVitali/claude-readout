@@ -25,13 +25,17 @@ func toFile(r Resolved) File {
 			Width:       r.Layout.Width.wire(),
 			ZoneDivider: ptr(r.Layout.ZoneDivider),
 			JitterGuard: ptr(r.Layout.JitterGuard),
+			Overflow:    ptr(string(r.Layout.Overflow)),
+			ShrinkRank:  ptr(r.Layout.ShrinkRank),
 		},
 		Meter: MeterFile{
-			ContextCells: ptr(r.Meter.ContextCells),
-			LimitCells:   ptr(r.Meter.LimitCells),
-			WarnAt:       ptr(r.Meter.WarnAt),
-			DangerAt:     ptr(r.Meter.DangerAt),
-			Style:        ptr(string(r.Meter.Style)),
+			ContextCells:    ptr(r.Meter.ContextCells),
+			LimitCells:      ptr(r.Meter.LimitCells),
+			ContextMinCells: ptr(r.Meter.ContextMinCells),
+			LimitMinCells:   ptr(r.Meter.LimitMinCells),
+			WarnAt:          ptr(r.Meter.WarnAt),
+			DangerAt:        ptr(r.Meter.DangerAt),
+			Style:           ptr(string(r.Meter.Style)),
 		},
 		Segments: segmentFiles(r.Segments),
 	}
@@ -46,11 +50,14 @@ func segmentFile(s segment.Spec) SegmentFile {
 	switch s.Kind {
 	case segment.KindModel:
 		f.ShowContextSize = ptr(s.ShowContextSize)
+		f.EffortRank = ptr(s.EffortRank)
 	case segment.KindPath:
 		f.Style = ptr(s.PathStyle)
 		f.MaxWidth = ptr(s.MaxWidth)
+		f.MinWidth = ptr(s.MinWidth)
 	case segment.KindGit:
 		f.Show = s.Show
+		f.MinWidth = ptr(s.MinWidth)
 	case segment.KindContext:
 		f.Label = ptr(s.Label)
 	case segment.KindRateLimit:
@@ -105,7 +112,7 @@ const Starter = `# claude-readout configuration.
 # fully-resolved config, and ` + "`claude-readout config validate`" + ` to check this
 # file.
 
-# preset = "default"      # default | compact | minimal | powerline | ascii
+# preset = "default"      # default | compact | minimal | powerline | ascii | classic
 
 # [theme]
 # appearance  = "auto"    # auto | light | dark
@@ -117,21 +124,28 @@ const Starter = `# claude-readout configuration.
 # width        = "auto"   # "auto" or a column count
 # zone_divider = true
 # jitter_guard = true     # pad numeric fields to their maximum width
+# overflow     = "shrink" # shrink: shorten bars and names, then drop | drop
+# shrink_rank  = 65       # names are cut once everything ranked above this has gone
 
 # [meter]
-# context_cells = 14
-# limit_cells   = 8
-# warn_at       = 60
-# danger_at     = 85
-# style         = "shade" # shade | solid | rule | none
+# context_cells     = 14
+# limit_cells       = 8
+# context_min_cells = 6   # shortest bar when space runs out; below it, just the number
+# limit_min_cells   = 4
+# warn_at           = 60
+# danger_at         = 85
+# style             = "shade" # shade | solid | rule | none
 
 # Segments are an ordered list; the order here is the order on the line.
 # ` + "`rank`" + ` is sacrifice order under width pressure — higher goes first, and
-# rank 0 is never dropped.
+# rank 0 is never dropped. Listing any segment replaces the whole default list;
+# ` + "`claude-readout config dump`" + ` prints that list to start from.
 #
 # [[segment]]
 # kind = "model"
 # zone = "L"
 # rank = 0
 # show_context_size = true
+# effort_rank = 0         # the effort level's own rank; 0 = never hidden.
+#                         # The default is 60 when overflow is "drop".
 `

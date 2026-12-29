@@ -159,8 +159,8 @@ func (d Deps) paddingAndRefresh(set claudecode.Settings) Finding {
 	// worth one note: the arithmetic is otherwise invisible, and someone who
 	// sets padding to 6 and sees a shorter line deserves to know why.
 	if padding > 0 {
-		return f.note("Claude Code reserves %d column(s) around the line; render "+
-			"subtracts them, and the fitter's %d-column safety margin, from the width.",
+		return f.note("Claude Code adds %d column(s) of padding on each side of the line; "+
+			"render subtracts both, and the fitter's %d-column safety margin, from the width.",
 			padding, safetyMargin)
 	}
 	return f

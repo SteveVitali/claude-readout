@@ -36,9 +36,9 @@ func TestPreviewNeverWraps(t *testing.T) {
 				if strings.ContainsAny(line, "\n\r") {
 					t.Fatalf("%s %s w%d: the line contains a break: %q", s.Name, tier, width, line)
 				}
-				if printed := textwidth.Of(strip(line)); printed > layout.Budget(width, 0) {
+				if printed := textwidth.Of(strip(line)); printed > layout.Budget(width, 0, layout.Defaults()) {
 					t.Fatalf("%s %s w%d: printed %d columns, budget %d: %q",
-						s.Name, tier, width, printed, layout.Budget(width, 0), line)
+						s.Name, tier, width, printed, layout.Budget(width, 0, layout.Defaults()), line)
 				}
 			}
 		}

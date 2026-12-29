@@ -62,20 +62,22 @@ var (
 	flagToken         = regexp.MustCompile(`--[a-z][a-z0-9-]*`)
 	inlineCode        = regexp.MustCompile("`([^`\n]+)`")
 	fencedCode        = regexp.MustCompile("(?s)```[a-z]*\n(.*?)```")
+	statusLine        = regexp.MustCompile(`(?m)^.*◆ .*$`)
 )
 
 // codeOf returns the parts of a document that present themselves as things to
 // type: inline code spans and fenced blocks. Prose is deliberately excluded —
 // "claude-readout does not phone home" is a sentence, not a claim that `does`
 // is a subcommand, and a checker that cannot tell the difference makes writing
-// the docs worse rather than better.
+// the docs worse rather than better. A drawn status line is excluded for the
+// same reason: in "claude-readout main" it is naming a folder and a branch.
 func codeOf(src string) []string {
 	var out []string
 	for _, m := range inlineCode.FindAllStringSubmatch(src, -1) {
 		out = append(out, m[1])
 	}
 	for _, m := range fencedCode.FindAllStringSubmatch(src, -1) {
-		out = append(out, m[1])
+		out = append(out, statusLine.ReplaceAllString(m[1], ""))
 	}
 	return out
 }
@@ -142,7 +144,7 @@ func TestEveryCommandTheDocsNameExists(t *testing.T) {
 	// command named `theme` followed by prose.
 	invocation := regexp.MustCompile(`claude-readout ((?:--)?[a-z][a-z0-9-]*)(?: ((?:--)?[a-z][a-z0-9-]*))?`)
 
-	// The v0.2 surfaces are named on purpose and do not exist on purpose.
+	// The planned surfaces are named on purpose and do not exist on purpose.
 	// TestNoDocumentAdvertisesAnUnshippedFeature is what holds those mentions
 	// to saying so; this test would only object that they are missing.
 	deferred := map[string]bool{"configure": true, "prompt": true}
@@ -157,7 +159,7 @@ func TestEveryCommandTheDocsNameExists(t *testing.T) {
 				if deferred[first] {
 					if c.commands[first] {
 						t.Errorf("%s: `%s` ships now; drop it from this test's deferred list "+
-							"and from the v0.2 markers in the docs", doc, first)
+							"and from the planned markers in the docs", doc, first)
 					}
 					continue
 				}
@@ -266,7 +268,7 @@ func TestEveryTopLevelCommandIsDocumented(t *testing.T) {
 
 // --- 2. nothing advertises what does not ship -------------------------------
 
-// unshipped are the v0.2 surfaces (SPEC §9, §13.2, §13.3) and the channels
+// unshipped are the planned surfaces (SPEC §9, §13.2, §13.3) and the channels
 // that are built but not published. A user-facing document may not mention
 // them at all unless the mention is explicitly marked; docs/ARCHITECTURE.md may
 // describe them because it is the design document, but only with the marker.
@@ -274,16 +276,16 @@ var unshipped = []struct {
 	token string
 	what  string
 }{
-	{"claude-readout configure", "the configure TUI (v0.2)"},
-	{"claude-readout prompt", "the shell prompt (v0.2)"},
-	{`palette = "solarized"`, "the solarized palette (v0.2)"},
-	{`palette = "nord"`, "the nord palette (v0.2)"},
-	{`palette = "gruvbox"`, "the gruvbox palette (v0.2)"},
-	{`palette = "cvd"`, "the cvd palette (v0.2)"},
+	{"claude-readout configure", "the configure TUI"},
+	{"claude-readout prompt", "the shell prompt"},
+	{`palette = "solarized"`, "the solarized palette"},
+	{`palette = "nord"`, "the nord palette"},
+	{`palette = "gruvbox"`, "the gruvbox palette"},
+	{`palette = "cvd"`, "the cvd palette"},
 }
 
 // A mention is allowed when the line, or the line before it, says so.
-var markers = []string{"v0.2", "not shipped", "not published", "does not ship"}
+var markers = []string{"planned", "Planned", "not shipped", "not published", "does not ship"}
 
 func TestNoDocumentAdvertisesAnUnshippedFeature(t *testing.T) {
 	for _, doc := range docs {
@@ -531,6 +533,21 @@ func TestReadmeConfigSampleParsesCleanly(t *testing.T) {
 	_, problems := config.Parse("README.md", []byte(sample))
 	for _, p := range problems {
 		t.Errorf("README.md's config sample: %s", p)
+	}
+}
+
+// The README shows one session at four widths. Those lines are output, so they
+// are checked against the golden file that draws the same session.
+func TestReadmeNarrowWindowExampleIsRealOutput(t *testing.T) {
+	golden := repoFile(t, "testdata/golden/shrink/everyday.txt")
+	shown := regexp.MustCompile(`(?m)^ *\d+  ◆ .*$`).FindAllString(repoFile(t, "README.md"), -1)
+	if len(shown) < 3 {
+		t.Fatalf("README.md shows %d widths; expected the narrow-window example", len(shown))
+	}
+	for _, line := range shown {
+		if !strings.Contains(golden, line+"\n") {
+			t.Errorf("README.md shows a line the program does not draw:\n  %s", line)
+		}
 	}
 }
 

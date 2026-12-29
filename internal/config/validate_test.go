@@ -29,6 +29,12 @@ func TestValidationErrors(t *testing.T) {
 		{"negative cells", "[meter]\nlimit_cells = -1\n", "meter.limit_cells"},
 		{"warn above 100", "[meter]\nwarn_at = 120\n", "meter.warn_at"},
 		{"warn above danger", "[meter]\nwarn_at = 90\ndanger_at = 50\n", "meter.warn_at"},
+		{"unknown overflow", "[layout]\noverflow = \"wrap\"\n", "layout.overflow"},
+		{"negative shrink rank", "[layout]\nshrink_rank = -1\n", "layout.shrink_rank"},
+		{"too many floor cells", "[meter]\ncontext_min_cells = 65\n", "meter.context_min_cells"},
+		{"negative floor cells", "[meter]\nlimit_min_cells = -1\n", "meter.limit_min_cells"},
+		{"negative effort rank", "[[segment]]\nkind = \"model\"\neffort_rank = -1\n", "segment[0].effort_rank"},
+		{"min_width of zero", "[[segment]]\nkind = \"git\"\nmin_width = 0\n", "segment[0].min_width"},
 		{"unknown meter style", "[meter]\nstyle = \"gradient\"\n", "meter.style"},
 		{"unknown segment kind", "[[segment]]\nkind = \"weather\"\n", "segment[0].kind"},
 		{"unknown zone", "[[segment]]\nkind = \"path\"\nzone = \"middle\"\n", "segment[0].zone"},
@@ -110,12 +116,35 @@ func TestUnknownKeysAreWarningsNotErrors(t *testing.T) {
 // An option that belongs to another kind will not do what it says, so it is
 // worth a warning — but it is not worth refusing to render over.
 func TestMisplacedSegmentOptionWarns(t *testing.T) {
-	_, ps := config.Parse("test.toml", []byte("[[segment]]\nkind = \"path\"\nwindow = \"5h\"\n"))
-	if ps.HasErrors() {
-		t.Errorf("a misplaced option was treated as an error: %v", ps)
+	for _, tc := range []struct{ kind, option, key string }{
+		{"path", `window = "5h"`, "window"},
+		{"path", `effort_rank = 3`, "effort_rank"},
+		{"cost", `min_width = 9`, "min_width"},
+	} {
+		_, ps := config.Parse("test.toml",
+			[]byte("[[segment]]\nkind = \""+tc.kind+"\"\n"+tc.option+"\n"))
+		if ps.HasErrors() {
+			t.Errorf("%s on a %s was treated as an error: %v", tc.key, tc.kind, ps)
+		}
+		if !mentions(ps, "segment[0]."+tc.key) {
+			t.Errorf("%s on a %s was not reported; problems were %v", tc.key, tc.kind, ps)
+		}
 	}
-	if !mentions(ps, "segment[0].window") {
-		t.Errorf("misplaced option not reported; problems were %v", ps)
+}
+
+// A floor at or above the natural length is how a config says "do not shorten
+// this one", so neither it nor a max_width below the default floor — which
+// v0.1 accepted, and which must not start complaining on upgrade — is an error.
+func TestFloorsAboveTheLengthAreAPreference(t *testing.T) {
+	for _, body := range []string{
+		"[meter]\ncontext_cells = 5\n",
+		"[meter]\ncontext_min_cells = 14\nlimit_min_cells = 64\n",
+		"[[segment]]\nkind = \"path\"\nmax_width = 8\n",
+		"[[segment]]\nkind = \"git\"\nmin_width = 200\n",
+	} {
+		if _, ps := config.Parse("test.toml", []byte(body)); len(ps) != 0 {
+			t.Errorf("%q was reported as a problem: %v", body, ps)
+		}
 	}
 }
 

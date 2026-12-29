@@ -20,12 +20,31 @@ const (
 	Tight = 1
 	// Gap is the gap between groups.
 	Gap = 3
-	// SafetyMargin is the columns held back from the terminal width so that a
-	// line which measures exactly to the edge still cannot wrap (§6.4).
+	// SafetyMargin is the columns held back from the terminal width (§6.4).
+	// They are Claude Code's own: it indents the line by two and keeps two on
+	// the right, and cuts a longer line short with an ellipsis.
 	SafetyMargin = 4
-	// MinBudget is the floor below which dropping further stops helping.
+	// MinBudget is the floor below which dropping whole segments stops helping.
 	MinBudget = 40
+	// MinShrinkBudget is the same floor for a line that can shrink. It is the
+	// room a model, its effort and nothing else need, so the promise that
+	// effort is never hidden holds at every budget there is.
+	MinShrinkBudget = 20
 )
+
+// Overflow is `[layout] overflow`: what gives when the line does not fit.
+type Overflow string
+
+const (
+	// Shrink shortens bars and names as well as dropping segments, one step at
+	// a time, in one order (§13.1). The default.
+	Shrink Overflow = "shrink"
+	// Drop keeps or drops whole segments and never changes one: v0.1's fitter.
+	Drop Overflow = "drop"
+)
+
+// Overflows is the set an `overflow` value is validated against.
+func Overflows() []Overflow { return []Overflow{Shrink, Drop} }
 
 // Options are the [layout] knobs (§8) plus the glyph tier, which the fitter
 // needs for the two characters it draws itself. The zero value is not
@@ -36,6 +55,8 @@ type Options struct {
 	// it off the zones are still separated, by the same gap that separates two
 	// groups: the boundary is a real one whether or not it is decorated.
 	ZoneDivider bool
+	// Overflow is what gives when the line does not fit.
+	Overflow Overflow
 	// Tier selects the characters the divider and the truncation marker are
 	// drawn from (§6.3, D6). The fitter is the one stage outside internal/
 	// segment that prints a glyph of its own, so it needs the same measured
@@ -43,8 +64,8 @@ type Options struct {
 	Tier caps.Tier
 }
 
-// Defaults are §8's [layout] defaults, which are the reference behaviour.
-func Defaults() Options { return Options{ZoneDivider: true} }
+// Defaults are §8's [layout] defaults.
+func Defaults() Options { return Options{ZoneDivider: true, Overflow: Shrink} }
 
 // Zone is the one divider on the line, between identity/place and the numbers.
 func Zone(o Options) string { return "  " + segment.GlyphsFor(o.Tier).Divider + "  " }
@@ -52,12 +73,16 @@ func Zone(o Options) string { return "  " + segment.GlyphsFor(o.Tier).Divider + 
 // Budget is the printed width one line may occupy: the terminal width, less
 // the host's padding, less a safety margin — and never below a floor, because
 // a budget small enough to drop everything is not a budget, it is a bug.
-func Budget(width, padding int) int {
-	b := width - padding - SafetyMargin
-	if b < MinBudget {
-		return MinBudget
+//
+// The padding comes off twice because the host puts it on both sides. Taking it
+// off once leaves a full line `padding` columns too long, and Claude Code cuts
+// the end off it.
+func Budget(width, padding int, o Options) int {
+	floor := MinBudget
+	if o.Overflow == Shrink {
+		floor = MinShrinkBudget
 	}
-	return b
+	return max(width-2*padding-SafetyMargin, floor)
 }
 
 // WidthOf is the printed width of a set of segments, including the spacing the
@@ -74,14 +99,22 @@ func WidthOf(kept []segment.Seg, o Options) int {
 	return total
 }
 
-// Fit drops by descending rank until the line fits, then refills from what was
-// dropped.
+// Fit makes the line fit the budget, by whichever rule [layout] overflow names.
+func Fit(segs []segment.Seg, budget int, o Options) []segment.Seg {
+	if o.Overflow == Shrink {
+		return shrink(segs, budget, o)
+	}
+	return drop(segs, budget, o)
+}
+
+// drop drops by descending rank until the line fits, then refills from what
+// was dropped. It is v0.1's fitter, and what the frozen corpus was made with.
 //
 // The refill pass is not an optimisation flourish. A plain drop-loop leaves
 // whole columns unused, because the last thing removed is usually far larger
 // than the overflow that forced it; refill recovered 13 of 96 columns in the
 // common case on the reference implementation.
-func Fit(segs []segment.Seg, budget int, o Options) []segment.Seg {
+func drop(segs []segment.Seg, budget int, o Options) []segment.Seg {
 	order := make(map[string]int, len(segs))
 	for i, s := range segs {
 		order[s.Key] = i

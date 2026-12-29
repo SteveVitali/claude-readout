@@ -170,6 +170,15 @@ const (
 	BarLimit   = 8
 )
 
+// Meter floors ([meter] context_min_cells / limit_min_cells, §8). Shorter than
+// the lengths above are meant to be read at, and only reached when the
+// alternative is hiding something: the number beside the bar carries the
+// reading at any length. The context bar stays the longer of the two.
+const (
+	BarContextMin = 6
+	BarLimitMin   = 4
+)
+
 // Default heat thresholds ([meter] warn_at / danger_at, §8).
 const (
 	defaultWarnAt   = 60.0

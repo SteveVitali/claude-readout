@@ -58,9 +58,9 @@ func (v Variant) capsOver(c caps.Caps) caps.Caps {
 // Label is the group heading: everything that distinguishes this variant from
 // the next one, plus the budget the fitter is working to — which is the number
 // that explains why a segment went missing.
-func (v Variant) Label() string {
+func (v Variant) Label(o layout.Options) string {
 	return fmt.Sprintf("%s · %s · %s · width %d (budget %d)",
-		v.Palette, v.Appearance, v.Tier, v.Width, layout.Budget(v.Width, 0))
+		v.Palette, v.Appearance, v.Tier, v.Width, layout.Budget(v.Width, 0, o))
 }
 
 // Write draws the preview.
@@ -78,7 +78,7 @@ func Write(w io.Writer, o Options) {
 		painter := paint.Painter{Mode: c.Depth.PaintMode()}
 		muted := theme.For(c.Appearance).Muted
 
-		fmt.Fprintln(w, painter.Paint(v.Label(), muted))
+		fmt.Fprintln(w, painter.Paint(v.Label(o.Config.LayoutOptions(c)), muted))
 		for _, s := range o.Sessions {
 			fmt.Fprintln(w)
 			fmt.Fprintln(w, painter.Paint(fmt.Sprintf("  %s — %s", s.Name, s.Description), muted))

@@ -75,7 +75,7 @@ release:
 #
 # `brews:` is deprecated in favour of `homebrew_casks:`, and this is a
 # deliberate, temporary exception (deprecated options are only removed on a
-# GoReleaser major, so this is safe for v0.1.x):
+# GoReleaser major, so this is safe until then):
 #
 #   * Casks are macOS-only in practice, and this tool ships linux/{amd64,arm64}.
 #     A binary formula installs on Linuxbrew; a cask does not.

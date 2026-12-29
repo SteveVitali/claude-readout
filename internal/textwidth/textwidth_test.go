@@ -176,6 +176,35 @@ func TestTruncate(t *testing.T) {
 	}
 }
 
+func TestMiddle(t *testing.T) {
+	for name, tc := range map[string]struct {
+		s        string
+		budget   int
+		ellipsis string
+		want     string
+	}{
+		"fits":                       {"main", 12, "…", "main"},
+		"exact":                      {"main", 4, "…", "main"},
+		"keeps both ends":            {"feature/login-form", 11, "…", "featu…-form"},
+		"the odd column is the head": {"abcdefgh", 6, "…", "abc…gh"},
+		"a three-column marker":      {"abcdefghijkl", 9, "...", "abc...jkl"},
+		"only the marker fits":       {"abcdef", 1, "…", "…"},
+		"not even the marker fits":   {"abcdef", 2, "...", ".."},
+		"nothing fits":               {"abcdef", 0, "…", ""},
+		"never splits a character":   {"日本語日本語", 6, "…", "日…語"},
+		// The accent composes onto a letter that was cut, so it goes too.
+		"an orphaned mark": {"abcde\u0301f", 4, "…", "ab…f"},
+	} {
+		got := Middle(tc.s, tc.budget, tc.ellipsis)
+		if got != tc.want {
+			t.Errorf("%s: Middle(%q, %d) = %q, want %q", name, tc.s, tc.budget, got, tc.want)
+		}
+		if Of(got) > max(tc.budget, 0) {
+			t.Errorf("%s: Middle(%q, %d) is %d columns", name, tc.s, tc.budget, Of(got))
+		}
+	}
+}
+
 func forEach(table *unicode.RangeTable, fn func(rune)) {
 	for _, r := range table.R16 {
 		for c := rune(r.Lo); c <= rune(r.Hi); c += rune(r.Stride) {

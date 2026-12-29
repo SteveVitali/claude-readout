@@ -9,6 +9,7 @@ import (
 	"github.com/SteveVitali/claude-readout/internal/config"
 	"github.com/SteveVitali/claude-readout/internal/corpus"
 	"github.com/SteveVitali/claude-readout/internal/git"
+	"github.com/SteveVitali/claude-readout/internal/layout"
 	"github.com/SteveVitali/claude-readout/internal/render"
 	"github.com/SteveVitali/claude-readout/internal/schema"
 )
@@ -90,19 +91,49 @@ func inputFor(t *testing.T, c corpus.Case) render.Input {
 }
 
 // corpusConfig is the config the corpus renders under: the real precedence
-// chain, walked with nothing set. It is loaded rather than constructed so that
-// the corpus proves what §8 requires — that a user with no config file gets the
-// reference line — instead of proving only that a hand-built default does.
+// chain, walked with one thing set. The corpus was captured from a fitter that
+// could only drop whole segments, and `preset = "classic"` is what asks for
+// that fitter. It is loaded rather than constructed so that the corpus proves
+// the promise a user can act on — that one line of config gets them the
+// reference line — instead of proving only that a hand-built value does.
 func corpusConfig(t *testing.T) config.Resolved {
 	t.Helper()
+	return loadedConfig(t, config.PresetClassic)
+}
+
+// loadedConfig is what a user with no config file and this preset gets. The
+// empty preset is what a user who set nothing at all gets.
+func loadedConfig(t *testing.T, preset string) config.Resolved {
+	t.Helper()
 	r, rep := config.Load(config.Options{
-		Env:  func(string) (string, bool) { return "", false },
+		Env: func(key string) (string, bool) {
+			return preset, key == config.EnvPreset && preset != ""
+		},
 		Home: t.TempDir(),
 	})
 	if len(rep.Problems) != 0 {
-		t.Fatalf("an empty environment produced config problems: %v", rep.Problems)
+		t.Fatalf("preset %q produced config problems: %v", preset, rep.Problems)
 	}
 	return r
+}
+
+// bothFitters is every state-independent claim's second axis: the default
+// line, and the one the corpus holds still.
+func bothFitters(t *testing.T) map[string]config.Resolved {
+	t.Helper()
+	return map[string]config.Resolved{
+		"default": loadedConfig(t, ""),
+		"classic": loadedConfig(t, config.PresetClassic),
+	}
+}
+
+// budgetOf is the budget render.Line fits this input to.
+func budgetOf(in render.Input) int {
+	cfg := in.Config
+	if cfg.Preset == "" {
+		cfg = config.Default()
+	}
+	return layout.Budget(in.Caps.Width, in.Padding, cfg.LayoutOptions(in.Caps))
 }
 
 func loadCorpus(t *testing.T) *corpus.Corpus {
@@ -117,7 +148,9 @@ func loadCorpus(t *testing.T) *corpus.Corpus {
 	return c
 }
 
-// corpusForBench builds inputs outside a *testing.T, for benchmarks.
+// corpusForBench builds inputs outside a *testing.T, for benchmarks. It uses
+// the default config rather than the corpus's own: the budget is a promise
+// about the line people run, and the default fitter is the one with more to do.
 func corpusForBench() (map[string]render.Input, error) {
 	c, err := corpus.Load()
 	if err != nil {

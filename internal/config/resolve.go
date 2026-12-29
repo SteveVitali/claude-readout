@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/SteveVitali/claude-readout/internal/layout"
 	"github.com/SteveVitali/claude-readout/internal/segment"
 	"github.com/SteveVitali/claude-readout/internal/theme"
 )
@@ -61,10 +62,21 @@ func resolve(f File, source string) (Resolved, Problems) {
 	if f.Layout.JitterGuard != nil {
 		r.Layout.JitterGuard = *f.Layout.JitterGuard
 	}
+	if f.Layout.Overflow != nil {
+		if o := layout.Overflow(*f.Layout.Overflow); isOneOf(o, layout.Overflows()) {
+			r.Layout.Overflow = o
+		} else {
+			ps.add(source, "layout.overflow", "unknown value %q; one of %s",
+				*f.Layout.Overflow, oneOf(layout.Overflows()))
+		}
+	}
+	resolveRank(&ps, source, "layout.shrink_rank", f.Layout.ShrinkRank, &r.Layout.ShrinkRank)
 
 	// [meter].
 	resolveCells(&ps, source, "meter.context_cells", f.Meter.ContextCells, &r.Meter.ContextCells)
 	resolveCells(&ps, source, "meter.limit_cells", f.Meter.LimitCells, &r.Meter.LimitCells)
+	resolveCells(&ps, source, "meter.context_min_cells", f.Meter.ContextMinCells, &r.Meter.ContextMinCells)
+	resolveCells(&ps, source, "meter.limit_min_cells", f.Meter.LimitMinCells, &r.Meter.LimitMinCells)
 	resolvePct(&ps, source, "meter.warn_at", f.Meter.WarnAt, &r.Meter.WarnAt)
 	resolvePct(&ps, source, "meter.danger_at", f.Meter.DangerAt, &r.Meter.DangerAt)
 	if r.Meter.WarnAt > r.Meter.DangerAt {
@@ -87,13 +99,14 @@ func resolve(f File, source string) (Resolved, Problems) {
 	// preference anyone holds, and treating `segment = []` as one would turn a
 	// stray line in a config file into a blank footer with nothing to explain
 	// it. To show less, list less — or use the `minimal` preset.
-	if len(f.Segments) > 0 {
-		// A list every row of which was rejected leaves nothing to draw, and
-		// a blank footer with no explanation is the worst way to report a
-		// typo. The problems say what was wrong; the line stays the default.
-		if specs := resolveSegments(&ps, source, f.Segments); len(specs) > 0 {
-			r.Segments = specs
-		}
+	//
+	// A list every row of which was rejected leaves nothing to draw either, and
+	// a blank footer with no explanation is the worst way to report a typo. The
+	// problems say what was wrong; the line stays the default.
+	effortRank := effortRankFor(r.Layout.Overflow)
+	r.Segments = resolveSegments(&ps, source, f.Segments, effortRank)
+	if len(r.Segments) == 0 {
+		r.Segments = resolveSegments(&ps, source, builtinRows(segment.DefaultSpecs()), effortRank)
 	}
 	return r, ps
 }
@@ -138,6 +151,20 @@ func resolveCells(ps *Problems, source, key string, v *int, dst *int) {
 	*dst = *v
 }
 
+// resolveRank reads a place in the sacrifice order. Zero is meaningful — it is
+// what "never dropped" is spelled as — and there is no ceiling, because ranks
+// only mean anything relative to each other.
+func resolveRank(ps *Problems, source, key string, v *int, dst *int) {
+	if v == nil {
+		return
+	}
+	if *v < 0 {
+		ps.add(source, key, "rank %d is negative; rank is sacrifice order, 0 means never dropped", *v)
+		return
+	}
+	*dst = *v
+}
+
 func resolvePct(ps *Problems, source, key string, v *float64, dst *float64) {
 	if v == nil {
 		return
@@ -149,7 +176,18 @@ func resolvePct(ps *Problems, source, key string, v *float64, dst *float64) {
 	*dst = *v
 }
 
-func resolveSegments(ps *Problems, source string, rows []SegmentFile) []segment.Spec {
+// effortRankFor is the default `effort_rank`. Keeping effort at every width is
+// affordable when the rest of the line can get shorter. A fitter that can only
+// drop would pay for it with the context reading, so there effort stays where
+// v0.1 ranked it. An explicit `effort_rank` wins either way.
+func effortRankFor(o layout.Overflow) int {
+	if o == layout.Drop {
+		return segment.EffortRankClassic
+	}
+	return segment.RankModel
+}
+
+func resolveSegments(ps *Problems, source string, rows []SegmentFile, effortRank int) []segment.Spec {
 	out := make([]segment.Spec, 0, len(rows))
 	for i, row := range rows {
 		key := "segment[" + itoa(i) + "]"
@@ -160,6 +198,9 @@ func resolveSegments(ps *Problems, source string, rows []SegmentFile) []segment.
 			continue
 		}
 		spec := segment.DefaultSpecFor(kind, deref(row.Window))
+		if kind == segment.KindModel {
+			spec.EffortRank = effortRank
+		}
 
 		if row.Zone != nil {
 			if *row.Zone == segment.ZoneLeft || *row.Zone == segment.ZoneRight {
@@ -169,13 +210,8 @@ func resolveSegments(ps *Problems, source string, rows []SegmentFile) []segment.
 					*row.Zone, segment.ZoneLeft, segment.ZoneRight)
 			}
 		}
-		if row.Rank != nil {
-			if *row.Rank < 0 {
-				ps.add(source, key+".rank", "rank %d is negative; rank is sacrifice order, 0 means never dropped", *row.Rank)
-			} else {
-				spec.Rank = *row.Rank
-			}
-		}
+		resolveRank(ps, source, key+".rank", row.Rank, &spec.Rank)
+		resolveRank(ps, source, key+".effort_rank", row.EffortRank, &spec.EffortRank)
 		if row.Label != nil {
 			spec.Label = *row.Label
 		}
@@ -195,6 +231,13 @@ func resolveSegments(ps *Problems, source string, rows []SegmentFile) []segment.
 				ps.add(source, key+".max_width", "max_width %d must be at least 1", *row.MaxWidth)
 			} else {
 				spec.MaxWidth = *row.MaxWidth
+			}
+		}
+		if row.MinWidth != nil {
+			if *row.MinWidth < 1 {
+				ps.add(source, key+".min_width", "min_width %d must be at least 1", *row.MinWidth)
+			} else {
+				spec.MinWidth = *row.MinWidth
 			}
 		}
 		if row.Show != nil {
@@ -263,8 +306,10 @@ func misplaced(kind segment.Kind, row SegmentFile) []string {
 		out = append(out, name)
 	}
 	check(row.ShowContextSize != nil, "show_context_size", segment.KindModel)
+	check(row.EffortRank != nil, "effort_rank", segment.KindModel)
 	check(row.Style != nil, "style", segment.KindPath)
 	check(row.MaxWidth != nil, "max_width", segment.KindPath)
+	check(row.MinWidth != nil, "min_width", segment.KindPath, segment.KindGit)
 	check(row.Show != nil, "show", segment.KindGit)
 	check(row.Label != nil, "label", segment.KindContext, segment.KindRateLimit)
 	check(row.Window != nil, "window", segment.KindRateLimit)

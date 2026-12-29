@@ -32,6 +32,11 @@ type Meter struct {
 	// cells a bar stops reading as a meter and turns into a speck of colour.
 	ContextCells int
 	LimitCells   int
+	// ContextMinCells and LimitMinCells are the shortest a bar is drawn when
+	// the line is out of room. Below that the bar goes and its number stays.
+	// A floor at or above the length means "do not shorten this one".
+	ContextMinCells int
+	LimitMinCells   int
 	// WarnAt and DangerAt are the percentages at which the heat ramp steps.
 	WarnAt   float64
 	DangerAt float64
@@ -42,11 +47,13 @@ type Meter struct {
 // behaviour.
 func DefaultMeter() Meter {
 	return Meter{
-		ContextCells: BarContext,
-		LimitCells:   BarLimit,
-		WarnAt:       defaultWarnAt,
-		DangerAt:     defaultDangerAt,
-		Style:        MeterShade,
+		ContextCells:    BarContext,
+		LimitCells:      BarLimit,
+		ContextMinCells: BarContextMin,
+		LimitMinCells:   BarLimitMin,
+		WarnAt:          defaultWarnAt,
+		DangerAt:        defaultDangerAt,
+		Style:           MeterShade,
 	}
 }
 

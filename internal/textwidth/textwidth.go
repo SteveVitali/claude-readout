@@ -201,3 +201,38 @@ func Truncate(s string, budget int) (string, int) {
 	}
 	return s, n
 }
+
+// Middle shortens s to at most budget columns by cutting out its middle and
+// putting ellipsis there. A string that already fits comes back unchanged.
+//
+// The middle goes because either end can be the part that tells two names
+// apart: "feature/login-form" and "feature/login-page" differ at the end,
+// "fix/login" and "feat/login" at the start. The odd column goes to the head.
+//
+// Like Truncate it never splits a character, so the result can be a column
+// narrower than the budget. A mark that composes onto a character that was cut
+// goes with it, rather than composing onto the ellipsis.
+func Middle(s string, budget int, ellipsis string) string {
+	if Of(s) <= budget {
+		return s
+	}
+	keep := budget - Of(ellipsis)
+	if keep <= 0 {
+		// No room for a name: the marker alone, or what fits of it.
+		out, _ := Truncate(ellipsis, budget)
+		return out
+	}
+	tail := keep / 2
+	head, _ := Truncate(s, keep-tail)
+
+	runes := []rune(s)
+	start, n := len(runes), 0
+	for start > 0 && n+Rune(runes[start-1]) <= tail {
+		start--
+		n += Rune(runes[start])
+	}
+	for start < len(runes) && Rune(runes[start]) == 0 {
+		start++
+	}
+	return head + ellipsis + string(runes[start:])
+}

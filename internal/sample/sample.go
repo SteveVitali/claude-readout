@@ -149,6 +149,7 @@ func nominal() Session {
 				Repo:       schema.Repo{Name: "claude-readout"},
 			},
 			Version: "sample",
+			Effort:  schema.Effort{Level: "medium"},
 			Cost: schema.Cost{
 				TotalCostUSD: 0.42, TotalLinesAdded: 96, TotalLinesRemoved: 12,
 			},

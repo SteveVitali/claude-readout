@@ -7,6 +7,7 @@ import (
 
 	"github.com/SteveVitali/claude-readout/internal/paint"
 	"github.com/SteveVitali/claude-readout/internal/schema"
+	"github.com/SteveVitali/claude-readout/internal/textwidth"
 )
 
 // Sub-ranks. A configured `rank` prices the segment a user actually named; the
@@ -25,6 +26,46 @@ const (
 	rankDrift  = 70
 	rankTokens = 75
 	rankLines  = 85
+)
+
+// Shrink ranks: where each way of getting shorter sits on the same scale
+// (§13.1). Read top to bottom with the ranks above and in spec.go, they are the
+// order a line loses things in as its window narrows.
+const (
+	// rankBar is first of all: a shorter bar still reads the same, because the
+	// number beside it says so.
+	rankBar = 100
+	// rankLongName is next. A name longer than nameLong still identifies the
+	// thing it names once it has been cut to that.
+	rankLongName = 98
+	// rankLimitBar drops a rate limit's bar and keeps its number, which is a
+	// better trade than hiding the limit (45, 35).
+	rankLimitBar = 48
+	// rankContextBar does the same for the context window, last of the bars
+	// because it is the one watched continuously.
+	rankContextBar = 28
+	// rankCounts takes the branch's dirty counts just before the branch.
+	rankCounts = 28
+	// rankShortName cuts a name below nameShort columns, where every column
+	// costs more of it than the column is worth: the alternative by now is
+	// losing the name.
+	rankShortName = 27
+	// rankModelName is the last resort: a model whose own name is too long for
+	// the window gives up its middle before anything else that is never
+	// dropped has to go.
+	rankModelName = 0
+)
+
+// Name lengths. nameLong is where a name stops being information and starts
+// being a hog; powerlevel10k's stock configuration cuts branches at the same
+// 32 columns. nameShort is where cutting starts to cost the name itself.
+// nameMax bounds how much work one absurd name can cause: a longer one is cut
+// straight to it, unless its floor is higher still.
+const (
+	nameLong     = 32
+	nameShort    = 16
+	nameMax      = 64
+	modelNameMin = 8
 )
 
 // Zones. One divider separates identity and place from the numbers (§13
@@ -127,7 +168,7 @@ func zoneOf(spec Spec, def string) string {
 func buildModel(s Sources, st Style, spec Spec) []Seg {
 	zone := zoneOf(spec, ZoneLeft)
 
-	name := modelName(s.Payload)
+	name, suffix := modelName(s.Payload), ""
 	if spec.ShowContextSize {
 		size := s.Payload.ContextWindow.ContextWindowSize
 		if size == 0 {
@@ -136,26 +177,105 @@ func buildModel(s Sources, st Style, spec Spec) []Seg {
 		if size >= 1_000_000 {
 			// The window you configured is part of the model's identity, not a
 			// detail — it rides along with the name and never gets dropped.
-			name += " 1M"
+			suffix = " 1M"
 		}
 	}
-	model := st.glyphs().Model + " " + name
-	segs := []Seg{{Key: "model", Kind: KindModel, Text: st.accent(model), Plain: model,
-		Rank: spec.Rank, Zone: zone, Group: "model"}}
+	form := func(n string) (text, plain string) {
+		plain = st.glyphs().Model + " " + n + suffix
+		return st.accent(plain), plain
+	}
+	text, plain := form(name)
+	model := Seg{Key: "model", Kind: KindModel, Text: text, Plain: plain,
+		Rank: spec.Rank, Zone: zone, Group: "model"}
+	if st.Shrink {
+		model.Alts = st.cuts(name, modelNameMin, form,
+			func(int) int { return rankOf(spec, rankModelName) })
+	}
+	return append([]Seg{model}, buildBadges(s, st, spec, zone)...)
+}
 
-	var badges []string
-	if lvl := s.Payload.Effort.Level; lvl != "" {
-		badges = append(badges, lvl)
-	}
+// buildBadges is how the model is being run: the reasoning effort, and fast
+// mode when it is on.
+//
+// Effort carries its own rank, and by default that rank is 0. It is the one
+// thing on the line that is both a setting and a multiplier on everything the
+// meters measure, so a line too narrow for it makes room somewhere else.
+func buildBadges(s Sources, st Style, spec Spec, zone string) []Seg {
+	effort, fast := s.Payload.Effort.Level, ""
 	if s.Payload.FastMode {
-		badges = append(badges, "fast")
+		fast = "fast"
 	}
-	if len(badges) > 0 {
-		j := strings.Join(badges, " "+st.glyphs().Dot+" ")
-		segs = append(segs, Seg{Key: "badges", Kind: KindModel, Text: st.muted(j), Plain: j,
-			Rank: rankOf(spec, rankBadges), Zone: zone, Group: "model"})
+	seg := Seg{Key: "badges", Kind: KindModel, Rank: rankOf(spec, spec.EffortRank),
+		Zone: zone, Group: "model"}
+	switch {
+	case effort == "" && fast == "":
+		return nil
+	case effort == "":
+		// Fast mode on its own is a detail; it does not inherit effort's rank.
+		seg.Plain, seg.Rank = fast, rankOf(spec, rankBadges)
+	case fast == "":
+		seg.Plain = effort
+	default:
+		seg.Plain = effort + " " + st.glyphs().Dot + " " + fast
+		if st.Shrink {
+			seg.Alts = []Alt{{Text: st.muted(effort), Plain: effort,
+				Rank: max(seg.Rank, rankBadges), Sticky: true}}
+		}
 	}
-	return segs
+	seg.Text = st.muted(seg.Plain)
+	return []Seg{seg}
+}
+
+// cuts is every shorter form of a name, one column at a time, down to floor.
+//
+// One column at a time is what makes the line fill its budget: the fitter
+// takes exactly as much of a name as the window is short by. form paints a cut
+// name, and rank prices a cut by the columns the name is left with. A form no
+// narrower than the one before it is skipped, which is what a two-column
+// character at the cut would otherwise produce.
+func (st Style) cuts(name string, floor int, form func(string) (text, plain string), rank func(columns int) int) []Alt {
+	width := textwidth.Of(name)
+	if width <= floor {
+		return nil
+	}
+	_, plain := form(name)
+	last := textwidth.Of(plain)
+	longest := min(width-1, max(nameMax, floor))
+	// Every cut below keeps at most this much of each end, so the middle of a
+	// far longer name is thrown away once rather than read again for each.
+	name = textwidth.Middle(name, 2*longest, "")
+	var alts []Alt
+	for n := longest; n >= floor; n-- {
+		text, plain := form(textwidth.Middle(name, n, st.glyphs().Ellipsis))
+		if w := textwidth.Of(plain); w < last {
+			last = w
+			alts = append(alts, Alt{Text: text, Plain: plain, Rank: rank(n)})
+		}
+	}
+	return alts
+}
+
+// nameRank prices a cut that leaves a name this many columns: down to nameLong
+// among the first things to go, down to nameShort at `shrink_rank`, and below
+// that only once the segments ranked above rankShortName have gone.
+func (st Style) nameRank(spec Spec) func(columns int) int {
+	return func(columns int) int {
+		switch {
+		case columns >= nameLong:
+			return rankOf(spec, max(rankLongName, st.ShrinkRank))
+		case columns >= nameShort:
+			return rankOf(spec, st.ShrinkRank)
+		}
+		return rankOf(spec, min(rankShortName, st.ShrinkRank))
+	}
+}
+
+// minWidth is the configured floor for a name, or the default.
+func (s Spec) minWidth() int {
+	if s.MinWidth > 0 {
+		return s.MinWidth
+	}
+	return NameMin
 }
 
 func buildPath(s Sources, st Style, spec Spec) []Seg {
@@ -174,12 +294,38 @@ func buildPath(s Sources, st Style, spec Spec) []Seg {
 
 	// Dim the parents, hold the leaf: the folder you are in is the part the
 	// eye should land on, not the path that led there (§13 rule 7).
-	text := st.location(sp)
-	if i := strings.LastIndex(sp, "/"); i > 0 && spec.PathStyle != PathPlain {
-		text = st.muted(sp[:i]+"/") + st.location(sp[i+1:])
+	form := func(p string) (text, plain string) {
+		if i := strings.LastIndex(p, "/"); i > 0 && spec.PathStyle != PathPlain {
+			return st.muted(p[:i]+"/") + st.location(p[i+1:]), p
+		}
+		return st.location(p), p
 	}
-	return []Seg{{Key: "path", Kind: KindPath, Text: text, Plain: sp,
-		Rank: spec.Rank, Zone: zoneOf(spec, ZoneLeft), Group: "place"}}
+	text, plain := form(sp)
+	seg := Seg{Key: "path", Kind: KindPath, Text: text, Plain: plain,
+		Rank: spec.Rank, Zone: zoneOf(spec, ZoneLeft), Group: "place"}
+	if !st.Shrink {
+		return []Seg{seg}
+	}
+
+	// A path gets shorter by giving up what led there, then the middle of the
+	// folder's own name. The folder is what §13 rule 7 calls the part the eye
+	// should land on, so it is the last of the path to be touched.
+	rank, floor := st.nameRank(spec), spec.minWidth()
+	leaf := sp[strings.LastIndex(sp, "/")+1:]
+	last := seg.Cost()
+	for _, p := range []string{shortPath(cwd, s.Home, 0, st.glyphs().Ellipsis), leaf} {
+		if w := textwidth.Of(p); p != "" && w < last && last > floor {
+			last = w
+			text, plain := form(p)
+			// What led to the folder is worth the same however short the folder
+			// is, so this never waits for rankShortName.
+			seg.Alts = append(seg.Alts, Alt{Text: text, Plain: plain, Rank: rank(max(w, nameShort))})
+		}
+	}
+	if leaf != "" {
+		seg.Alts = append(seg.Alts, st.cuts(leaf, floor, form, rank)...)
+	}
+	return []Seg{seg}
 }
 
 func buildGit(s Sources, st Style, spec Spec) []Seg {
@@ -197,11 +343,20 @@ func buildGit(s Sources, st Style, spec Spec) []Seg {
 	// A tier whose font was measured to have the powerline branch glyph
 	// prefixes it (§6.3's `nerdfont` row). Every other tier says "main", which
 	// needs no icon to be read as a branch.
-	branch := g.Branch
-	if gl.Branch != "" {
-		branch = gl.Branch + " " + branch
+	paintBranch := func(b string) (text, plain string) {
+		if gl.Branch != "" {
+			b = gl.Branch + " " + b
+		}
+		return st.location(b), b
 	}
-	text, plain := st.location(branch), branch
+	text, plain := paintBranch(g.Branch)
+	branch := Seg{Key: "branch", Kind: KindGit, Text: text, Plain: plain,
+		Rank: spec.Rank, Zone: zone, Group: "place"}
+	if st.Shrink {
+		branch.Alts = st.cuts(g.Branch, spec.minWidth(), paintBranch, st.nameRank(spec))
+	}
+
+	var texts, plains []string
 	for _, c := range []struct {
 		show  string
 		label string
@@ -217,11 +372,23 @@ func buildGit(s Sources, st Style, spec Spec) []Seg {
 			continue
 		}
 		f := c.label + strconv.Itoa(c.count)
-		text += " " + st.Painter.Paint(f, c.color)
-		plain += " " + f
+		texts = append(texts, st.Painter.Paint(f, c.color))
+		plains = append(plains, f)
 	}
-	segs := []Seg{{Key: "branch", Kind: KindGit, Text: text, Plain: plain,
-		Rank: spec.Rank, Zone: zone, Group: "place"}}
+	segs := []Seg{branch}
+	switch {
+	case len(plains) == 0:
+	case st.Shrink:
+		// A piece of its own, so a line can give up the counts and keep the
+		// branch. The two still print exactly as one did: a group's own spacing
+		// is the same single space.
+		segs = append(segs, Seg{Key: "counts", Kind: KindGit, Text: strings.Join(texts, " "),
+			Plain: strings.Join(plains, " "), Rank: rankOf(spec, rankCounts),
+			Zone: zone, Group: "place", Dep: "branch"})
+	default:
+		segs[0].Text += " " + strings.Join(texts, " ")
+		segs[0].Plain += " " + strings.Join(plains, " ")
+	}
 
 	var drift []string
 	if g.Ahead != 0 && spec.shows(ShowAhead) {
@@ -268,9 +435,9 @@ func buildContext(s Sources, st Style, spec Spec) []Seg {
 		used = *cw.UsedPercentage
 	}
 
-	text, plain := st.meterField(spec.label("ctx"), used, st.Meter.ContextCells)
-	segs := []Seg{{Key: "ctx", Kind: KindContext, Text: text, Plain: plain,
-		Rank: spec.Rank, Zone: zone, Group: "ctx"}}
+	segs := []Seg{st.meterSeg(spec, spec.label("ctx"), used,
+		st.Meter.ContextCells, st.Meter.ContextMinCells, rankContextBar)}
+	segs[0].Key, segs[0].Kind, segs[0].Zone, segs[0].Group = "ctx", KindContext, zone, "ctx"
 
 	if inp := cw.TotalInputTokens; inp != 0 {
 		t := compactTokens(inp)
@@ -326,9 +493,9 @@ func buildRateLimit(s Sources, st Style, spec Spec) []Seg {
 	zone := zoneOf(spec, ZoneRight)
 	p := *window.UsedPercentage
 
-	text, plain := st.meterField(spec.label(name), p, st.Meter.LimitCells)
-	segs := []Seg{{Key: key, Kind: KindRateLimit, Text: text, Plain: plain,
-		Rank: spec.Rank, Zone: zone, Group: key}}
+	segs := []Seg{st.meterSeg(spec, spec.label(name), p,
+		st.Meter.LimitCells, st.Meter.LimitMinCells, rankLimitBar)}
+	segs[0].Key, segs[0].Kind, segs[0].Zone, segs[0].Group = key, KindRateLimit, zone, key
 
 	// A bare duration next to a meter is ambiguous; the arrow makes it
 	// self-identifying — "until this window refills" (§13 rule 8).

@@ -1,0 +1,22 @@
+# The everyday session at each terminal width, default config, no colour.
+# Regenerate: go test ./internal/render -run TestShrinkGoldenFiles -update
+ 40  ◆ Opus 5.5 1M xhigh  │  ctx  62%
+ 50  ◆ Opus 5.5 1M xhigh  │  ctx ████████▒▒▒▒▒  62%
+ 60  ◆ Opus 5.5 1M xhigh   claude-readout main  │  ctx  62%
+ 70  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx  62%
+ 80  ◆ Opus 5.5 1M xhigh   claude-readout main +2 ~5  │  ctx ████▒▒▒  62%   $4.27
+ 90  ◆ Opus 5.5 1M xhigh   claude-readout main +2 ~5  │  ctx ████▒▒▒  62%   $4.27   5h  78%
+100  ◆ Opus 5.5 1M xhigh   claude-readout main +2 ~5  │  ctx ████▒▒▒  62%   $4.27   5h  78%   7d  41%
+110  ◆ Opus 5.5 1M xhigh   claude-readout main +2 ~5  │  ctx ███▒▒▒  62%   $4.27   5h ███▒▒  78%   7d █▒▒▒  41%
+120  ◆ Opus 5.5 1M xhigh   claude-readout main +2 ~5  │  ctx ███▒▒▒  62%   $4.27   5h ████▒▒  78% →2h   7d ██▒▒▒  41% →2d
+130  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ███▒▒▒  62%   125k   $4.27   5h ███▒  78% →2h   7d █▒▒▒  41% →2d
+140  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████▒▒▒▒  62%   125k   $4.27   5h ██████▒▒  78% →2h   7d ███▒▒▒▒▒  41% →2d
+150  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████▒▒▒  62%   125k   $4.27 +1284 −396   5h ██████▒▒  78% →2h   7d ███▒▒▒▒▒  41% →2d
+160  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████▒▒▒  62%   125k   $4.27 +1284 −396   5h █████▒▒  78% →2h   7d ██▒▒▒▒▒  41% →2d   renew 19d
+170  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████████▒▒▒▒▒▒  62%   125k   $4.27 +1284 −396   5h ██████▒▒  78% →2h   7d ███▒▒▒▒▒  41% →2d   renew 19d
+180  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████████▒▒▒▒▒▒  62%   125k   $4.27 +1284 −396   5h ██████▒▒  78% →2h   7d ███▒▒▒▒▒  41% →2d   renew 19d
+190  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████████▒▒▒▒▒▒  62%   125k   $4.27 +1284 −396   5h ██████▒▒  78% →2h   7d ███▒▒▒▒▒  41% →2d   renew 19d
+200  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████████▒▒▒▒▒▒  62%   125k   $4.27 +1284 −396   5h ██████▒▒  78% →2h   7d ███▒▒▒▒▒  41% →2d   renew 19d
+210  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████████▒▒▒▒▒▒  62%   125k   $4.27 +1284 −396   5h ██████▒▒  78% →2h   7d ███▒▒▒▒▒  41% →2d   renew 19d
+220  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████████▒▒▒▒▒▒  62%   125k   $4.27 +1284 −396   5h ██████▒▒  78% →2h   7d ███▒▒▒▒▒  41% →2d   renew 19d
+230  ◆ Opus 5.5 1M xhigh   ~/src/claude-readout main +2 ~5  │  ctx ████████▒▒▒▒▒▒  62%   125k   $4.27 +1284 −396   5h ██████▒▒  78% →2h   7d ███▒▒▒▒▒  41% →2d   renew 19d

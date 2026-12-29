@@ -3,9 +3,9 @@ Claude Code
   settings.json        ~/.claude/settings.json                    ok
   statusLine.command   /opt/bin/claude-readout render             ok
   padding / refresh    1 / 30s                                    ok
-    note               Claude Code reserves 1 column(s) around the line;
-                       render subtracts them, and the fitter's 4-column safety
-                       margin, from the width.
+    note               Claude Code adds 1 column(s) of padding on each side of
+                       the line; render subtracts both, and the fitter's
+                       4-column safety margin, from the width.
   payload schema       22 fields known                            ok
     note               No payload to check against. Pipe one in with
                        `--payload FILE` (or `-`) to see which fields this
@@ -64,9 +64,9 @@ Config
 Render
   cold                 2.1ms                                      ok
   warm                 0.9ms                                      ok
-  widest output        217 cols at width=120  -> 11 dropped       ok
-    note               Fits in 115 of 115 columns (terminal width 120, less
-                       the 1 column(s) Claude Code reserves and a 4-column
-                       safety margin).
+  widest output        217 cols at width=120  -> 5 shortened, 7 dropped ok
+    note               Fits in 114 of 114 columns (terminal width 120, less 1
+                       column(s) of padding on each side and a 4-column safety
+                       margin).
 
 6 notes, 0 warnings, 0 errors.

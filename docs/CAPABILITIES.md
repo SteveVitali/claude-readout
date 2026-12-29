@@ -189,7 +189,8 @@ is the right thing to assume about an unknown.
 `render` has no tty, so stdout cannot be measured. `layout.width` in config,
 then `CLAUDE_READOUT_WIDTH`, then `COLUMNS`, then `ioctl(TIOCGWINSZ)` on
 `/dev/tty` (which works in some hosts and not others), then 100 — always less
-Claude Code's configured `padding` and a four-column safety margin.
+Claude Code's configured `padding`, which it applies on both sides, and a
+four-column safety margin.
 
 A wrong width is the difference between an elegant line and a wrapped one, so
 `doctor` reports which rung answered and what the resulting budget is.
@@ -243,7 +244,7 @@ Render
                        paid for and then cached. The row below is what the
                        rest of them cost.
   warm                 0.1ms                                      ok
-  widest output        217 cols at width=auto(100)  -> 10 dropped ok
+  widest output        217 cols at width=auto(100)  -> 3 shortened, 9 dropped ok
 ```
 
 `claude-readout doctor --json` emits the same findings as structured data —

@@ -3,11 +3,10 @@
 //
 // Two rules shape everything here.
 //
-// Every key is optional and every default equals the reference
-// implementation's behaviour, so an absent config file and an empty config
-// file render the same line as no config layer at all. That is what makes the
-// 112-case corpus a regression test for this package rather than a casualty of
-// it.
+// Every key is optional, so an absent config file and an empty config file
+// render the same line as no config layer at all. The 112-case corpus is loaded
+// through this package too, under `preset = "classic"`, which is what makes it
+// a regression test for the chain rather than only for the renderer.
 //
 // And nothing in here can fail loudly. `render` is invoked on every UI event
 // and has no way to show an error; a config that does not parse, or that names
@@ -60,15 +59,21 @@ type LayoutFile struct {
 	// JitterGuard pads numeric fields to their maximum width. §8 cites "§7.5"
 	// for it; there is no §7.5 — the rule meant is §13 rule 5.
 	JitterGuard *bool `toml:"jitter_guard,omitempty"`
+	// Overflow and ShrinkRank are the fitter's: what gives when the line does
+	// not fit, and where shortening names comes in that order (§13.1).
+	Overflow   *string `toml:"overflow,omitempty"`
+	ShrinkRank *int    `toml:"shrink_rank,omitempty"`
 }
 
 // MeterFile is §8's `[meter]`.
 type MeterFile struct {
-	ContextCells *int     `toml:"context_cells,omitempty"`
-	LimitCells   *int     `toml:"limit_cells,omitempty"`
-	WarnAt       *float64 `toml:"warn_at,omitempty"`
-	DangerAt     *float64 `toml:"danger_at,omitempty"`
-	Style        *string  `toml:"style,omitempty"`
+	ContextCells    *int     `toml:"context_cells,omitempty"`
+	LimitCells      *int     `toml:"limit_cells,omitempty"`
+	ContextMinCells *int     `toml:"context_min_cells,omitempty"`
+	LimitMinCells   *int     `toml:"limit_min_cells,omitempty"`
+	WarnAt          *float64 `toml:"warn_at,omitempty"`
+	DangerAt        *float64 `toml:"danger_at,omitempty"`
+	Style           *string  `toml:"style,omitempty"`
 }
 
 // SegmentFile is one `[[segment]]` row. The options are a flat union across
@@ -80,9 +85,11 @@ type SegmentFile struct {
 	Rank *int    `toml:"rank,omitempty"`
 
 	ShowContextSize *bool `toml:"show_context_size,omitempty"`
+	EffortRank      *int  `toml:"effort_rank,omitempty"`
 
 	Style    *string `toml:"style,omitempty"`
 	MaxWidth *int    `toml:"max_width,omitempty"`
+	MinWidth *int    `toml:"min_width,omitempty"`
 
 	Show []string `toml:"show,omitempty"`
 
@@ -158,8 +165,12 @@ func (f File) merge(over File) File {
 	}
 	pick(&out.Layout.ZoneDivider, over.Layout.ZoneDivider)
 	pick(&out.Layout.JitterGuard, over.Layout.JitterGuard)
+	pick(&out.Layout.Overflow, over.Layout.Overflow)
+	pick(&out.Layout.ShrinkRank, over.Layout.ShrinkRank)
 	pick(&out.Meter.ContextCells, over.Meter.ContextCells)
 	pick(&out.Meter.LimitCells, over.Meter.LimitCells)
+	pick(&out.Meter.ContextMinCells, over.Meter.ContextMinCells)
+	pick(&out.Meter.LimitMinCells, over.Meter.LimitMinCells)
 	pick(&out.Meter.WarnAt, over.Meter.WarnAt)
 	pick(&out.Meter.DangerAt, over.Meter.DangerAt)
 	pick(&out.Meter.Style, over.Meter.Style)

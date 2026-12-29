@@ -51,7 +51,7 @@ Config
 Render
   cold                 2.1ms                                      ok
   warm                 0.9ms                                      ok
-  widest output        217 cols at width=auto(100)  -> 10 dropped ok
+  widest output        217 cols at width=auto(100)  -> 3 shortened, 9 dropped ok
     note               Fits in 96 of 96 columns (terminal width 100, less a
                        4-column safety margin).
 

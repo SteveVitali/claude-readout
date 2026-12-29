@@ -110,7 +110,7 @@ internal/corpus/           the frozen 112-case oracle, as data
 internal/distcheck/        tests that keep the release artefacts agreeing
 internal/docscheck/        tests that keep the docs agreeing with the program
 internal/e2e/              the whole install lifecycle, driven as a subprocess
-internal/configure/        v0.2 — bubbletea TUI (build tag `tui`); not shipped
+internal/configure/        planned — bubbletea TUI (build tag `tui`); not shipped
 ```
 ## 6. Capability detection — the core of the product
 
@@ -189,10 +189,19 @@ Detection:
 2. `CLAUDE_READOUT_WIDTH`.
 3. `COLUMNS`.
 4. `ioctl(TIOCGWINSZ)` on `/dev/tty` — works in some hosts, not all.
-5. Default **100**, minus `statusLine.padding`, minus a 4-column safety margin.
+5. Default **100**.
+
+Whichever rung answers, the line is fitted to that width minus twice
+`statusLine.padding`, minus a 4-column safety margin. Twice, because Claude Code
+pads both sides. That was measured rather than assumed: with a ruler for a
+status line in an 80-column terminal, Claude Code 2.1.358 shows 76 columns whole
+at `padding: 0`, 74 at 1 and 72 at 2, and ends anything longer in `…`. v0.1.0
+subtracted the padding once, so at `padding: 1` a full line lost its last
+characters.
 
 `doctor` reports which rung answered, because a wrong width is the difference
-between an elegant line and a wrapped one.
+between an elegant line and a wrapped one. Resizing needs nothing special:
+Claude Code runs the command again with the new `COLUMNS`.
 ## 7. Cross-platform matrix
 
 ### 7.1 Operating systems
@@ -239,12 +248,12 @@ Precedence, lowest to highest: built-in defaults → user config → project
 `.claude-readout.toml` → environment → flags.
 
 ```toml
-preset = "default"            # default | compact | minimal | powerline | ascii
+preset = "default"            # default | compact | minimal | powerline | ascii | classic
 
 [theme]
 appearance  = "auto"          # auto | light | dark
-palette     = "primer"        # v0.1 ships "primer" only; solarized | nord |
-                              # gruvbox | mono | cvd are v0.2 (§13.2)
+palette     = "primer"        # the only one shipped; solarized | nord |
+                              # gruvbox | mono | cvd are planned (§13.2)
 color_depth = "auto"          # auto | truecolor | 256 | 16 | none
 glyphs      = "auto"          # auto | ascii | unicode | extended | nerdfont
 
@@ -252,13 +261,17 @@ glyphs      = "auto"          # auto | ascii | unicode | extended | nerdfont
 width       = "auto"
 zone_divider = true
 jitter_guard = true           # pad numeric fields to max width; see §13 rule 5
+overflow     = "shrink"       # shrink (shorten, then drop) | drop; see §13.1
+shrink_rank  = 65             # where shortening names sits in the sacrifice order
 
 [meter]
-context_cells = 14
-limit_cells   = 8
-warn_at       = 60
-danger_at     = 85
-style         = "shade"       # shade (translucent track) | solid | rule | none
+context_cells     = 14
+limit_cells       = 8
+context_min_cells = 6         # the shortest a bar gets before it goes altogether
+limit_min_cells   = 4
+warn_at           = 60
+danger_at         = 85
+style             = "shade"   # shade (translucent track) | solid | rule | none
 
 # Segments are an ordered list. `rank` is sacrifice order under width
 # pressure — higher goes first; rank 0 is never dropped.
@@ -267,6 +280,7 @@ kind = "model"
 zone = "L"
 rank = 0
 show_context_size = true
+effort_rank = 0               # the effort level's own rank; 60 if overflow is "drop"
 
 [[segment]]
 kind = "path"
@@ -274,12 +288,14 @@ zone = "L"
 rank = 20
 style = "leaf-emphasis"
 max_width = 26
+min_width = 12
 
 [[segment]]
 kind = "git"
 zone = "L"
 rank = 25
 show = ["staged", "unstaged", "untracked", "conflict", "ahead", "behind"]
+min_width = 12
 
 [[segment]]
 kind = "pr"
@@ -358,12 +374,12 @@ their budget.
 |---|---|
 | `render` | the status line; reads stdin, writes one line. The hot path |
 | `init` | detect capabilities, write config, **patch `~/.claude/settings.json`**, print the result. Idempotent; backs up settings first |
-| `configure` | **v0.2, not shipped.** Interactive TUI: live preview, segment reorder, theme picker, glyph tier |
+| `configure` | **Planned, not shipped.** Interactive TUI: live preview, segment reorder, theme picker, glyph tier |
 | `doctor` | full diagnosis + remediation. The differentiator (§10) |
 | `preview` | render sample sessions to stdout — `--all-themes`, `--width N` (repeatable), `--glyphs TIER`, `--state NAME`. Iterate without restarting Claude |
 | `theme list \| show \| probe` | palettes; `probe` runs the OSC 11 query and caches |
 | `config path \| edit \| validate \| dump` | config management; `dump` emits the fully-resolved config |
-| `prompt zsh \| bash \| fish` | **v0.2, not shipped.** Emit a matching shell prompt (§13.3) |
+| `prompt zsh \| bash \| fish` | **Planned, not shipped.** Emit a matching shell prompt (§13.3) |
 | `completion <shell>` | cobra-generated |
 | `version` | version, commit, build date; `--json` |
 
@@ -418,7 +434,7 @@ Config
 Render
   cold                 2.1ms                                      ok
   warm                 0.9ms                                      ok
-  widest output        118 cols at width=auto(100)  -> 3 dropped  ok
+  widest output        118 cols at width=auto(100)  -> 4 shortened, 1 dropped ok
 
 2 notes, 1 warning, 0 errors.
 ```
@@ -466,6 +482,12 @@ reference/             the Python prototype and the frozen corpus it produced
   corpus itself pins. Committed as text with ANSI escaped. This is the
   regression net for the entire visual design, and the corpus half of it is an
   oracle rather than an output: it is never regenerated.
+- **What the corpus is an oracle for.** It was captured from a fitter that could
+  only keep or drop whole segments, so since v0.2.0 it renders under
+  `preset = "classic"`, loaded through the real configuration chain. Two tests
+  carry it over to the default line: wherever everything fits, the default line
+  must equal the corpus byte for byte, and `testdata/golden/shrink` pictures
+  what the default line does when it does not fit.
 - **What byte-identity actually requires.** M0's exit criterion below says
   "byte-identical to the Python reference on golden fixtures" without naming
   the two things that have to be held still for that to be a statement about
@@ -478,6 +500,10 @@ reference/             the Python prototype and the frozen corpus it produced
 - **Width invariant, property-based.** For every generated payload and every
   width in 40..250: printed width ≤ budget, and output contains no newline.
   The Python prototype already passes the equivalent check across 604 renders.
+- **Visibility invariants, property-based.** Under the default fitter the effort
+  level is on the line at every width in 40..250, for every level, session,
+  tier and non-`classic` preset; and no segment visible at one width is hidden at
+  a greater one (§13.1).
 - **Regression tests for F1 and F2** — the iTerm `(Dark)` key and the Monaco
   `cmap` — as fixtures, so the two founding bugs can never return.
 - **`cmap` parser** against checked-in fixture fonts (Monaco, DejaVu, Cascadia).
@@ -556,38 +582,98 @@ The rules the prototype arrived at, stated as law.
 
 ### 13.1 The fitter
 
-Segments carry `(zone, group, rank, plain_text)`. Width is measured from
-**uncolored** text, so adding a colour can never desync the arithmetic.
+Segments carry `(zone, group, rank, plain_text)` and a list of tighter forms.
+Width is measured from **uncolored** text, so adding a colour can never desync
+the arithmetic.
+
+Everything a line can give up is one step on **one ladder**: a bar losing a
+cell, a name losing a column, a segment going altogether. Each step has a rank,
+on the same scale as `[[segment]] rank`.
 
 ```
-budget = width - padding - margin
-drop  while printed(kept) > budget: remove max rank (rank>0), cascade dependents
-refill for each dropped, ascending rank: re-insert if it still fits and its
-       dependency survives
+budget = width - 2*padding - margin
+take   steps in descending rank, until printed(line) <= budget
+undo   the shortening steps just taken, newest first, wherever there is room
 ```
 
-The refill pass is not an optimisation flourish — a plain drop loop leaves whole
-columns unused, because the last item removed is usually far larger than the
-overflow that forced it. Measured on the prototype: refill recovered 13 of 96
-columns in the common case.
+The default ladder:
+
+| Rank | What gives |
+|---|---|
+| 100 | bars shorten a cell at a time: context 14 to 6, limits 8 to 4 |
+| 98 | names over 32 columns are cut to 32 |
+| 95–70 | custom segments, renewal, lines changed, token count, ahead/behind |
+| 65 (`shrink_rank`) | the path loses its parents; names are cut to 16 columns |
+| 60 | `fast` goes, the effort level stays |
+| 55, 50 | the pull request, then the reset countdowns |
+| 48 | a limit's bar goes, its number stays |
+| 45, 35, 30 | the weekly limit, the five-hour limit, the cost |
+| 28 | the context bar goes, its number stays; the dirty counts go |
+| 27 | names are cut to `min_width`, 12 columns |
+| 25, 20 | the branch, the path |
+| 0 | nothing, unless what is left still does not fit. Then a long model name is cut, and the rest goes from the right, the effort level and the model last |
+
+Within a rank, shortening comes before dropping, the widest name gives first,
+and then the rightmost. A step never ranks below its own segment, so moving a
+segment's `rank` moves its details with it.
+
+**Why shorten first.** A bar is redundant with the number beside it — §13.2
+depends on that — so its length is the cheapest thing on the line. A name cut in
+the middle keeps both ends, which is where branch names and folders differ from
+their neighbours; Powerlevel10k's stock configuration cuts branches the same
+way, at the same 32 columns. A dropped segment is gone.
+
+**Why effort is rank 0.** It is a setting, and one that changes what every
+number on the line will do next. v0.1 ranked it 60, as a detail of the model's
+name, and an ordinary 100-column window hid it.
+
+**Why undo.** The last step taken is often a whole segment, far larger than the
+overflow that forced it. Handing the difference back to the bars and names keeps
+the line full.
+
+**Nothing blinks.** The order is fixed, so a wider window takes a subset of the
+steps a narrower one does, and undo returns length, never a segment. A segment
+visible at one width is therefore visible at every greater one. v0.1's fitter
+dropped by rank and then refilled the gaps, which fills the line but cannot
+promise that: effort showed at 60 columns, vanished at 70 and returned at 110,
+depending on what was left over.
+
+**The old fitter** is still here, as `overflow = "drop"`, because it is the one
+the corpus was captured from. It cannot shorten anything, so there an effort
+level that is never dropped gets paid for with the context reading. Under it
+`effort_rank` therefore defaults to 60, where v0.1 had it, and
+`preset = "classic"` is that one key. Both hold for a config that lists its own
+segments.
+
+**What was rejected.**
+
+- *A smaller font.* A status line emits text; the terminal owns its size. kitty
+  has an escape sequence for scaled text, but support elsewhere is partial and
+  Claude Code does not document passing it through.
+- *A second line.* Claude Code allows one, but it takes a row from the
+  conversation in exactly the window that has the least to spare.
+- *Only moving effort to rank 0.* It is one line of code, and it drops a
+  whole path or branch to make room for one short word.
+- *Shortening everything before dropping anything.* It keeps a renewal date at
+  the price of an unreadable branch name.
 
 ### 13.2 Accessibility
 
 - `NO_COLOR` fully honoured; the layout is designed to read without colour,
   because bar *length* already encodes the value redundantly.
 - **Green/amber/red is the worst possible ramp for the ~8 % of men with
-  red-green deficiency.** **v0.2, not shipped:** `palette = "cvd"` (blue →
+  red-green deficiency.** **Planned, not shipped:** `palette = "cvd"` (blue →
   yellow → magenta, luminance-ordered so it also survives greyscale), surfaced
   in `configure`. Redundant length encoding means the shipped default is not
   dangerous — the bar's length carries the value with or without colour — but
   "colourblind users get the broken version" is not acceptable for a tool whose
-  pitch is that it renders correctly for everyone, and it is the first thing
-  after v0.1. v0.1 ships one palette, `primer`, in a light and a dark variant.
+  pitch is that it renders correctly for everyone. One palette ships today,
+  `primer`, in a light and a dark variant.
 - `ascii` tier is a complete, supported experience, not a punishment.
 
-### 13.3 Companion shell prompt — v0.2, not shipped
+### 13.3 Companion shell prompt — planned, not shipped
 
-**v0.2, not shipped.** `claude-readout prompt zsh` emits a prompt matched to
+**Planned, not shipped.** `claude-readout prompt zsh` emits a prompt matched to
 the status line — same palette, same glyph tier, same `repo/branch` grammar —
 so the terminal reads as one surface whether or not Claude is running. Already prototyped. It reuses the
 cached capability detection rather than duplicating it, which is the payoff of
