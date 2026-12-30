@@ -291,7 +291,7 @@ Reads, on the hot path — every `render`:
   whichever matches the terminal you are in
 - `~/.claude.json`, for the subscription renewal date behind the `renew` segment
 - runs `git status --porcelain=v2` in the session's directory, cached for 3
-  seconds
+  seconds, with `GIT_OPTIONAL_LOCKS=0` so that it never locks the repository
 
 Reads, only in the commands you run yourself — `doctor`, `init`, `theme probe`:
 

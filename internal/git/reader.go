@@ -199,7 +199,14 @@ func Parse(out string, s *State) {
 func runGit(timeout time.Duration, cwd string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", cwd}, args...)...).Output()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", cwd}, args...)...)
+	// By default `git status` holds .git/index.lock while it scans, so that it
+	// can save what it learned. Killed at the timeout, it leaves the lock
+	// behind, and every later commit or merge in that repository fails until
+	// somebody deletes the file. An environment variable rather than
+	// --no-optional-locks: a git too old for it (before 2.15) ignores it.
+	cmd.Env = append(cmd.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	out, err := cmd.Output()
 	if err != nil {
 		return "", err
 	}

@@ -7,6 +7,18 @@ known not to work" are the two things a first release most owes its readers —
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] — 2026-12-30
+
+### Fixed
+
+- **The status line no longer leaves `.git/index.lock` behind.** It stops
+  `git status` after three seconds. In a repository slow enough to reach that,
+  the stopped git left its lock file, and every later commit, merge or checkout
+  there failed with "Another git process seems to be running" until the file was
+  deleted. The status line now asks git not to take that lock at all. If you
+  have such a file, make sure no git is running in that repository, then delete
+  it.
+
 ## [0.2.0] — 2026-12-29
 
 The status line now shortens before it hides anything, and the effort level is
@@ -162,5 +174,6 @@ seam between two pieces that were individually correct.
   recorded and held at that value by a test rather than waived.
 - Scoop and winget manifests are generated but not published.
 
+[0.2.1]: https://github.com/SteveVitali/claude-readout/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/SteveVitali/claude-readout/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/SteveVitali/claude-readout/releases/tag/v0.1.0
