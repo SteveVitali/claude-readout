@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SteveVitali/claude-readout/internal/git"
 )
@@ -258,6 +259,64 @@ func TestReadRealRepositoryEveryState(t *testing.T) {
 	git_(dir, "checkout", "--detach", head)
 	if det := (git.Reader{}).Read(git.Request{Cwd: dir}); det.Branch != head[:7] {
 		t.Errorf("detached Branch = %q, want the short oid %q", det.Branch, head[:7])
+	}
+}
+
+// Reading must not write to the repository. A `git status` that may save the
+// index holds .git/index.lock while it runs, and one that is killed at the
+// timeout leaves the lock behind.
+func TestReadLeavesTheIndexAlone(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	// The control below needs git's default, whatever the caller has set.
+	t.Setenv("GIT_OPTIONAL_LOCKS", "1")
+	dir := t.TempDir()
+	git_ := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(),
+			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+			"GIT_AUTHOR_NAME=T", "GIT_AUTHOR_EMAIL=t@example.com",
+			"GIT_COMMITTER_NAME=T", "GIT_COMMITTER_EMAIL=t@example.com")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	index := func() string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(dir, ".git", "index"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+
+	git_("init", "-b", "main")
+	tracked := filepath.Join(dir, "tracked.go")
+	if err := os.WriteFile(tracked, []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git_("add", ".")
+	git_("commit", "-m", "first")
+	// Same content, another time: this is what makes `status` want to save.
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(tracked, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	before := index()
+	if got := (git.Reader{}).Read(git.Request{Cwd: dir}); got.Branch != "main" || got.Unstaged != 0 {
+		t.Fatalf("state = %+v, want a clean main", got)
+	}
+	if index() != before {
+		t.Error("Read rewrote the index, so it takes .git/index.lock")
+	}
+	// The control: without the setting, the same command does rewrite it.
+	git_("status", "--porcelain=v2", "--branch")
+	if index() == before {
+		t.Error("a plain git status left the index alone too, so this test proves nothing")
 	}
 }
 
