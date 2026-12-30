@@ -82,6 +82,12 @@ Topics: `claude-code`, `claude-code-statusline`, `statusline`, `cli`,
    - renders the Scoop and winget manifests into the build, and uploads
      neither (see *Windows package managers* below).
 
+   If only the Homebrew step fails, the release itself is already public: do not
+   re-tag. A `401 Bad credentials` there means `HOMEBREW_TAP_TOKEN` has expired.
+   Replace the secret for next time, and finish this release by hand: in
+   `Formula/claude-readout.rb` in the tap, change the version, the four URLs and
+   the four digests (from the release's `checksums.txt`), and push.
+
 6. **Refresh the in-repo formula.** `Formula/claude-readout.rb` in *this* repo
    is a readable copy, and until the first release its digests are the literal
    string `PENDING_RELEASE`. After the release, copy the `version`, `url` and
